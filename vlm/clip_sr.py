@@ -32,7 +32,7 @@ class CLIPImageEncoder(nn.Module):
     '''
 
     def __init__(self, model, level=0, sr_layer=None, fill='zero', aggregation='mean', chunk_size=0,
-                 family='translation', rotation_step=1.0):
+                 family='translation', rotation_step=1.0, align='lattice'):
         super(CLIPImageEncoder, self).__init__()
 
         self.model = model
@@ -42,7 +42,7 @@ class CLIPImageEncoder(nn.Module):
         self.n_layer = len(self.vision.encoder.layers)
         self.sr_layer = self.n_layer - 1 if sr_layer is None else sr_layer
         self.level = level
-        self.sr_options = dict(fill=fill, aggregation=aggregation, chunk_size=chunk_size)
+        self.sr_options = dict(fill=fill, aggregation=aggregation, chunk_size=chunk_size, align=align)
         self.family = family
         self.rotation_step = rotation_step
 

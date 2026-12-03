@@ -543,3 +543,30 @@ def test_raw255_budget_equals_attack_on_0_255_images():
     # The same attack written on 0-255 images, with the network rescaling internally
     y_adv = attacks.pgd(lambda z, step: net(z / 255).sum(), 255 * x, 8 / 255, 2 / 255, 4, clip_min=0, clip_max=255)
     assert torch.allclose(x_adv, y_adv / 255, atol=1e-6)
+
+
+def test_alignment_variants():
+    from sr.core import StochasticResonance, make_transforms, translate, ALIGNMENTS
+
+    torch.manual_seed(0)
+    x = torch.rand(2, 3, 32, 32, requires_grad=True)
+
+    # Stride 1: every alignment is the exact inverse shift
+    enc1 = nn.Conv2d(3, 4, 3, padding=1)
+    ref = StochasticResonance(enc1, make_transforms(2))(x)
+    for align in ALIGNMENTS:
+        assert torch.allclose(StochasticResonance(enc1, make_transforms(2), align=align)(x), ref, atol=1e-5), align
+
+    enc8 = nn.Conv2d(3, 4, 8, stride=8)
+    transforms = make_transforms(3)
+    # Stride 8, |shift| <= 3 pixels: rounding to whole cells gives no realignment at all
+    plain = sum(enc8(g.apply(x)) for g in transforms) / len(transforms)
+    assert torch.allclose(StochasticResonance(enc8, transforms, align='feature_nearest')(x), plain, atol=1e-5)
+    # feature_integer shifts by (u, v) cells
+    whole = sum(translate(enc8(g.apply(x)), -g.u, -g.v) for g in transforms) / len(transforms)
+    assert torch.allclose(StochasticResonance(enc8, transforms, align='feature_integer')(x), whole, atol=1e-5)
+    # bilinear: same shape, differentiable, different from lattice
+    out = StochasticResonance(enc8, transforms, align='bilinear')(x)
+    assert out.shape == plain.shape and not torch.allclose(out, StochasticResonance(enc8, transforms)(x))
+    grad, = torch.autograd.grad(out.sum(), x)
+    assert grad.abs().sum() > 0

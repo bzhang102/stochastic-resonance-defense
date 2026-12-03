@@ -64,7 +64,7 @@ if __name__ == '__main__':
         defended[name] = DefendedClassifier(
             staged, defense=args.defense, level=level, split=split,
             family=args.sr_family, rotation_step=args.sr_rotation_step,
-            fill=args.sr_fill, aggregation=args.sr_aggregation, chunk_size=args.sr_chunk_size,
+            fill=args.sr_fill, aggregation=args.sr_aggregation, chunk_size=args.sr_chunk_size, align=args.sr_align,
             feature_noise_sigma=args.feature_noise_sigma).eval()
 
     if args.feature_noise_sigma > 0 and args.evaluate_feature_noise_only:

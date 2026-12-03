@@ -261,9 +261,10 @@ class DefendedClassifier(nn.Module):
     '''
 
     def __init__(self, staged, defense='sr', level=1, split='last', family='translation',
-                 rotation_step=1.0, fill='zero', aggregation='mean', chunk_size=0,
+                 rotation_step=1.0, fill='zero', aggregation='mean', chunk_size=0, align='lattice',
                  feature_noise_sigma=0.0):
         super(DefendedClassifier, self).__init__()
+        self.align = align
 
         assert defense in DEFENSES, 'Invalid defense {}, available: {}'.format(defense, DEFENSES)
 
@@ -292,7 +293,7 @@ class DefendedClassifier(nn.Module):
         if self.defense == 'sr':
             sr = StochasticResonance(
                 encoder, self.transforms,
-                chunk_size=self.chunk_size, fill=self.fill, aggregation=self.aggregation)
+                chunk_size=self.chunk_size, fill=self.fill, aggregation=self.aggregation, align=self.align)
             return self.staged.decode(sr(x), self.split)
 
         if self.defense == 'output_ensemble':

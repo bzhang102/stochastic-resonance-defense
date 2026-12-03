@@ -24,6 +24,8 @@ import torch.nn.functional as F
 
 FILL_MODES = ['zero', 'reflect', 'replicate', 'circular']
 AGGREGATIONS = ['mean', 'valid']
+# How A_g realigns a feature map (see StochasticResonance)
+ALIGNMENTS = ['lattice', 'bilinear', 'feature_nearest', 'feature_integer']
 
 
 '''
@@ -245,6 +247,10 @@ def _is_spatial(value):
     return torch.is_tensor(value) and value.dim() == 4
 
 
+def _round_half_away(value):
+    return int(math.copysign(math.floor(abs(value) + 0.5), value))
+
+
 def _align_translation_at_feature_resolution(feature, g, stride_y, stride_x, fill):
     '''
     Exact feature-resolution equivalent of
@@ -291,15 +297,28 @@ class StochasticResonance(torch.nn.Module):
         aggregation : str
             mean: average over all N transformations
             valid: average each location only over transformations that did not fill it
+        align : str
+            lattice (paper, Section 3): nearest-neighbor upsampling to the input pixel lattice,
+                inverse integer shift, average pooling back; equivalently a bilinear fractional
+                shift of the feature map by (u, v) / stride
+            bilinear: as lattice, with bilinear instead of nearest-neighbor upsampling
+            feature_nearest: shift the feature map by (u, v) / stride rounded to whole cells
+                (nearest-neighbor resampling at feature resolution)
+            feature_integer: shift the feature map by (u, v) whole cells, ignoring the stride
     '''
 
     # Compute alignment at feature resolution when exact (see _align_translation_at_feature_resolution)
     use_feature_resolution = True
 
-    def __init__(self, encoder, transforms, chunk_size=0, fill='zero', aggregation='mean'):
+    def __init__(self, encoder, transforms, chunk_size=0, fill='zero', aggregation='mean', align='lattice'):
         super(StochasticResonance, self).__init__()
 
         assert len(transforms) > 0
+        assert align in ALIGNMENTS, 'Invalid align: {}, available: {}'.format(align, ALIGNMENTS)
+        if align.startswith('feature'):
+            assert aggregation == 'mean', '{} alignment supports mean aggregation only'.format(align)
+            assert all(isinstance(g, Translation) for g in transforms), \
+                '{} alignment supports translations only'.format(align)
         assert fill in FILL_MODES, 'Invalid fill: {}, available: {}'.format(fill, FILL_MODES)
         assert aggregation in AGGREGATIONS, \
             'Invalid aggregation: {}, available: {}'.format(aggregation, AGGREGATIONS)
@@ -309,6 +328,7 @@ class StochasticResonance(torch.nn.Module):
         self.chunk_size = chunk_size
         self.fill = fill
         self.aggregation = aggregation
+        self.align = align
 
     def n_transform(self):
         return len(self.transforms)
@@ -362,12 +382,22 @@ class StochasticResonance(torch.nn.Module):
                 else:
                     f_height, f_width = leaf.shape[-2:]
 
-                    fast = (self.use_feature_resolution and self.aggregation == 'mean' and self.fill in ('zero', 'circular')
+                    fast = (self.align == 'lattice' and self.use_feature_resolution and self.aggregation == 'mean' and self.fill in ('zero', 'circular')
                             and n_height % f_height == 0 and n_width % f_width == 0
                             and all(isinstance(g, Translation) for g in chunk))
 
                     aligned = 0
-                    if fast:
+                    if self.align.startswith('feature'):
+                        # Realign directly at feature resolution by whole cells
+                        shapes[index] = 'feature'
+                        for i, g in enumerate(chunk):
+                            if self.align == 'feature_integer':
+                                du, dv = g.u, g.v
+                            else:
+                                du = _round_half_away(g.u * f_width / n_width)
+                                dv = _round_half_away(g.v * f_height / n_height)
+                            aligned = aligned + translate(leaf[i], -du, -dv, fill=self.fill)
+                    elif fast:
                         # Same result as below, computed at feature resolution
                         shapes[index] = 'feature'
                         for i, g in enumerate(chunk):
@@ -376,8 +406,12 @@ class StochasticResonance(torch.nn.Module):
                     else:
                         shapes[index] = (f_height, f_width)
                         for i, g in enumerate(chunk):
-                            # Upsample to the input pixel lattice (nearest neighbor), then invert g
-                            feature = F.interpolate(leaf[i], size=(n_height, n_width), mode='nearest')
+                            # Upsample to the input pixel lattice, then invert g
+                            if self.align == 'bilinear':
+                                feature = F.interpolate(leaf[i], size=(n_height, n_width), mode='bilinear',
+                                                        align_corners=False)
+                            else:
+                                feature = F.interpolate(leaf[i], size=(n_height, n_width), mode='nearest')
                             aligned = aligned + g.invert(feature, fill=self.fill)
 
                 sums[index] = aligned if sums[index] is None else sums[index] + aligned

@@ -68,7 +68,7 @@ if __name__ == '__main__':
     preprocess = clip_preprocess(size)
     encoder = CLIPImageEncoder(model, fill=args.sr_fill, aggregation=args.sr_aggregation,
                                chunk_size=args.sr_chunk_size, family=args.sr_family,
-                               rotation_step=args.sr_rotation_step).to(device).eval()
+                               rotation_step=args.sr_rotation_step, align=args.sr_align).to(device).eval()
 
     dataset = load_dataset(args.dataset, split=args.split).select(range(args.n_eval))
 

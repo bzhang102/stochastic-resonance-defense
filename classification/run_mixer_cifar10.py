@@ -120,7 +120,7 @@ if __name__ == '__main__':
         'sr_d{}'.format(level): Upsampled(DefendedClassifier(
             staged, defense='sr', level=level, split='last', family=args.sr_family,
             rotation_step=args.sr_rotation_step, fill=args.sr_fill,
-            aggregation=args.sr_aggregation, chunk_size=args.sr_chunk_size)).eval()
+            aggregation=args.sr_aggregation, chunk_size=args.sr_chunk_size, align=args.sr_align)).eval()
         for level in args.sr_levels if level > 0
     }
 
