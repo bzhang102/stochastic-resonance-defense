@@ -70,7 +70,7 @@ Run scripts from the repository root. Data and checkpoint locations come from en
 
 ### Google Colab
 
-[`notebooks/colab_validation.ipynb`](notebooks/colab_validation.ipynb) runs the experiments that need no dataset registration (Tables 1, 5, 6, 9, 10, 15 and Figures 4-5) on a single Colab GPU, stores results in Google Drive, resumes after disconnects, and prints each result next to the paper's numbers.
+[`notebooks/colab_validation.ipynb`](notebooks/colab_validation.ipynb) runs the experiments that need no dataset registration (Tables 1, 5, 6, 9, 10, 15 and Figures 4-5) on a single Colab GPU (A100, L4 or T4), stores results in Google Drive, resumes after disconnects, and prints each result next to the paper's numbers.
 
 ### Common options
 
