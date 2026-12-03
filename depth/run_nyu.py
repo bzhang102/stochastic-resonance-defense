@@ -34,8 +34,8 @@ parser.add_argument('--eigen_crop', action='store_true', help='Evaluate inside t
 parser.add_argument('--depth_png_scale', type=float, default=1000.0)
 parser.add_argument('--epsilon', type=float, default=8.0 / 255.0)
 parser.add_argument('--alpha', type=float, default=2.0 / 255.0)
-parser.add_argument('--attack_space', type=str, default='pixel', choices=['pixel', 'normalized'],
-    help='Budget in [0, 1] pixels (clipped) or in ImageNet-normalized input units (unclipped)')
+parser.add_argument('--attack_space', type=str, default='pixel', choices=['pixel', 'normalized', 'raw255'],
+    help='Budget in [0, 1] pixels (clipped), ImageNet-normalized input units (unclipped), or 0-255 pixel units (clipped)')
 parser.add_argument('--random_start', action='store_true')
 parser.add_argument('--n_step', type=int, default=10)
 parser.add_argument('--adaptive', action='store_true')

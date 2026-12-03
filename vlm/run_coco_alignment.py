@@ -32,8 +32,8 @@ parser.add_argument('--n_eval', type=int, default=500)
 parser.add_argument('--n_caption', type=int, default=5)
 parser.add_argument('--epsilon', type=float, default=0.1)
 parser.add_argument('--alpha', type=float, default=0.02)
-parser.add_argument('--attack_space', type=str, default='pixel', choices=['pixel', 'normalized'],
-    help='Budget in [0, 1] pixels (clipped) or in CLIP-normalized input units (unclipped)')
+parser.add_argument('--attack_space', type=str, default='pixel', choices=['pixel', 'normalized', 'raw255'],
+    help='Budget in [0, 1] pixels (clipped), CLIP-normalized input units (unclipped), or 0-255 pixel units (clipped)')
 parser.add_argument('--random_start', action='store_true')
 parser.add_argument('--n_step', type=int, default=10)
 parser.add_argument('--adaptive', action='store_true')

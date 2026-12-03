@@ -44,9 +44,12 @@ def fgsm(loss_fn, x, epsilon, clip_min=0.0, clip_max=1.0, init_noise=0.0):
 
 def attack_budget(epsilon, alpha, space, std, device):
     '''
-    PGD budget for an attack in pixel space ([0, 1] images, clipped to the valid range) or
-    in the model's normalized input space ((x - mean) / std, unclipped). A normalized-space
-    budget epsilon equals epsilon * std per channel in pixel space.
+    PGD budget for an attack in
+        pixel      : [0, 1] images, clipped to the valid range
+        normalized : the model's normalized input (x - mean) / std, unclipped; a budget epsilon
+                     equals epsilon * std per channel in pixel space
+        raw255     : unnormalized 0-255 images (e.g. mmseg pipelines that normalize inside the
+                     model), clipped; a budget epsilon equals epsilon / 255 in pixel space
 
     Returns:
         (epsilon, alpha, clip_min, clip_max) to pass to pgd
@@ -54,6 +57,8 @@ def attack_budget(epsilon, alpha, space, std, device):
 
     if space == 'pixel':
         return epsilon, alpha, 0.0, 1.0
+    if space == 'raw255':
+        return epsilon / 255.0, alpha / 255.0, 0.0, 1.0
     if space == 'normalized':
         std = torch.as_tensor(std, dtype=torch.float32, device=device).view(1, -1, 1, 1)
         return epsilon * std, alpha * std, -float('inf'), float('inf')

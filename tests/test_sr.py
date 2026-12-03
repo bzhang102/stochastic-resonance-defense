@@ -530,3 +530,16 @@ def test_attacks_move_when_loss_is_minimal_at_the_clean_input():
         moved = attacks.run_attack(name, loss_fn, x, 8 / 255, alpha=2 / 255, n_step=3, init_noise=1e-3 * 8 / 255)
         assert torch.equal(stuck, x)
         assert loss_fn(moved, 0) > 0 and (moved - x).abs().max() <= 8 / 255 + 1e-6
+
+
+def test_raw255_budget_equals_attack_on_0_255_images():
+    from sr import attacks
+
+    torch.manual_seed(0)
+    net = nn.Sequential(nn.Conv2d(3, 2, 3), nn.Tanh())
+    x = torch.rand(1, 3, 8, 8)
+    epsilon, alpha, lo, hi = attacks.attack_budget(8 / 255, 2 / 255, 'raw255', None, x.device)
+    x_adv = attacks.pgd(lambda z, step: net(z).sum(), x, epsilon, alpha, 4, clip_min=lo, clip_max=hi)
+    # The same attack written on 0-255 images, with the network rescaling internally
+    y_adv = attacks.pgd(lambda z, step: net(z / 255).sum(), 255 * x, 8 / 255, 2 / 255, 4, clip_min=0, clip_max=255)
+    assert torch.allclose(x_adv, y_adv / 255, atol=1e-6)
