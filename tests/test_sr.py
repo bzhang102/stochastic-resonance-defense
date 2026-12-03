@@ -224,7 +224,8 @@ def test_checkpoint_loading_strips_module_prefix(tmp_path):
 
     model = ResNet18()
     path = str(tmp_path / 'ckpt.pth')
-    torch.save({'state_dict': nn.DataParallel(model).state_dict()}, path)
+    # DataParallel-style keys; nn.DataParallel itself would move the model to a GPU when one exists
+    torch.save({'state_dict': {'module.' + k: v for k, v in model.state_dict().items()}}, path)
     staged = build_cifar_model('resnet18', path).eval()
     x = torch.rand(1, 3, 32, 32)
     with torch.no_grad():
@@ -389,7 +390,8 @@ def test_stereo_psmnet_defenses():
         from external_src.PSMNet.models import stackhourglass
 
         path = os.path.join(tempfile.mkdtemp(), 'psmnet.tar')
-        torch.save({'state_dict': nn.DataParallel(stackhourglass(192)).state_dict()}, path)
+        state = {'module.' + k: v for k, v in stackhourglass(192).state_dict().items()}
+        torch.save({'state_dict': state}, path)
 
         model = StereoModel('psmnet', device=torch.device('cpu'))
         model.restore_model(path)
