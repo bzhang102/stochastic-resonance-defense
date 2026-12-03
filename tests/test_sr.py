@@ -474,3 +474,25 @@ def test_wrappers_run_on_gpu():
     y = torch.randint(0, 10, (2,), device=device)
     x_adv = attacks.pgd(attacks.cross_entropy_loss(staged, y), x, 8 / 255, 0.8 / 255, 2)
     assert defended(x_adv).shape == (2, 10)
+
+
+@pytest.mark.parametrize('stride', [1, 2, 4, 8, 14])
+@pytest.mark.parametrize('fill', ['zero', 'circular'])
+def test_feature_resolution_alignment_matches_pixel_lattice(stride, fill):
+    '''The feature-resolution fast path equals upsample -> invert -> average pool exactly'''
+    from sr.core import StochasticResonance, make_transforms
+
+    torch.manual_seed(0)
+    encoder = nn.Sequential(nn.Conv2d(3, 6, kernel_size=stride, stride=stride), nn.Tanh())
+    x = torch.rand(2, 3, 4 * stride, 6 * stride, requires_grad=True)
+    cls = lambda z: (encoder(z), encoder(z).mean(dim=(2, 3)))   # spatial + vector outputs
+    for level in [1, 3]:
+        sr = StochasticResonance(cls, make_transforms(level), chunk_size=5, fill=fill)
+        fast_map, fast_vec = sr(x)
+        grad_fast, = torch.autograd.grad(fast_map.square().sum(), x)
+        sr.use_feature_resolution = False
+        slow_map, slow_vec = sr(x)
+        grad_slow, = torch.autograd.grad(slow_map.square().sum(), x)
+        assert torch.allclose(fast_map, slow_map, atol=1e-5)
+        assert torch.allclose(fast_vec, slow_vec, atol=1e-6)
+        assert torch.allclose(grad_fast, grad_slow, atol=1e-5)
