@@ -570,3 +570,19 @@ def test_alignment_variants():
     assert out.shape == plain.shape and not torch.allclose(out, StochasticResonance(enc8, transforms)(x))
     grad, = torch.autograd.grad(out.sum(), x)
     assert grad.abs().sum() > 0
+
+
+def test_reference_cifar_sr_port():
+    '''Port of the Table 1 code: d=0 is the plain network; quirks kept (sum, unaligned first member)'''
+    from classification.sr_models import build_cifar_model, DefendedClassifier, reference_cifar_sr
+
+    torch.manual_seed(0)
+    staged = build_cifar_model('resnet18').eval()
+    x = torch.rand(2, 3, 32, 32)
+    with torch.no_grad():
+        assert torch.allclose(DefendedClassifier(staged, 'sr_reference', level=0, split='layer4')(x), staged(x))
+        encode = lambda z: staged.encode(z, 'layer4')
+        summed = reference_cifar_sr(encode, x, 1)
+        # Sum over 9 members: the total mass is 9x one member's (up to zero-filled borders)
+        assert summed.abs().mean() > 4 * encode(x).abs().mean()
+        assert DefendedClassifier(staged, 'sr_reference', level=1, split='layer4')(x).shape == (2, 10)

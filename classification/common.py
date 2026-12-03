@@ -150,7 +150,8 @@ def evaluate_defenses(base_model, defended_models, loader, attack_settings, devi
                     hits = topk_correct(model(x_input), y, ks)
                 for k in ks:
                     correct[name][attack_name][k] += hits[k].sum().item()
-                if attack_name not in ['natural', 'autoattack', 'external']:
+                # Ensemble: correct on the clean input and under every attack (as in FSR / CIFS)
+                if attack_name not in ['autoattack', 'external']:
                     robust[name] &= hits[ks[0]]
 
             correct[name]['ensemble'][ks[0]] += robust[name].sum().item()

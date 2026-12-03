@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from sr.core import StochasticResonance, OutputEnsemble, LatentNoise, make_transforms
+from sr.core import StochasticResonance, OutputEnsemble, LatentNoise, make_transforms, translate
 from sr.utils import Normalize, IMAGENET_MEAN, IMAGENET_STD, load_checkpoint
 
 
@@ -123,11 +123,14 @@ def staged_cifar_resnet(model):
 
 def staged_wideresnet(model):
     '''
-    TRADES WideResNet: stem (conv1), block1..block3, then relu(bn1) + pool + fc
+    TRADES WideResNet: stem (conv1), block1, block2, block3 + relu(bn1), then pool + fc
     '''
 
-    stages = [('stem', model.conv1), ('block1', model.block1), ('block2', model.block2), ('block3', model.block3)]
-    final = _Func(lambda z: model.fc(F.adaptive_avg_pool2d(model.relu(model.bn1(z)), 1).flatten(1)))
+    # block3 includes the final relu(bn1), so SR at block3 averages the post-activation bottleneck
+    block3 = _Func(lambda z: model.relu(model.bn1(model.block3(z))))
+    block3.block3, block3.bn1 = model.block3, model.bn1
+    stages = [('stem', model.conv1), ('block1', model.block1), ('block2', model.block2), ('block3', block3)]
+    final = _Func(lambda z: model.fc(F.adaptive_avg_pool2d(z, 1).flatten(1)))
 
     staged = StagedModel(stages, final)
     staged.model = model
@@ -229,7 +232,50 @@ def staged_timm_mixer(model, mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5), head=Non
 '''
 Defended classifier
 '''
-DEFENSES = ['none', 'sr', 'output_ensemble']
+DEFENSES = ['none', 'sr', 'sr_reference', 'output_ensemble']
+
+
+def reference_cifar_sr(encoder, x, level, patch_size=8):
+    '''
+    Port of the CIFAR stochastic resonance used for Table 1 (github.com/bzhang102/sr_robust,
+    models/*_nofsr_sr.py), kept bit-for-bit, including:
+      - the input is shifted with torchvision affine(translate=[i, j]), i.e. i horizontally and
+        j vertically, while the realignment applies i to rows and j to columns
+      - the first member (i, j) = (-d, -d) enters with weight 1 and is not realigned
+      - members are summed, not averaged
+      - realignment weights assume patch_size = 8 pixels per feature cell for every network
+    '''
+
+    b = x.shape[0]
+    pairs = [(i, j) for i in range(-level, level + 1) for j in range(-level, level + 1)]
+    feature_field = encoder(torch.cat([translate(x, i, j) for i, j in pairs], dim=0))
+
+    p, pp = patch_size, patch_size ** 2
+    ensembled = feature_field[0:b].clone()
+    for k in range(1, len(pairs)):
+        i, j = pairs[k]
+        h, w = abs(i), abs(j)
+        temp = feature_field[k * b:(k + 1) * b]
+        ensembled = ensembled + temp * ((p - h) * (p - w) / pp)
+        add = torch.zeros_like(ensembled)
+        if i > 0:
+            add[:, :, :-1, :] += temp[:, :, 1:, :] * (h * (p - w) / pp)
+        elif i < 0:
+            add[:, :, 1:, :] += temp[:, :, :-1, :] * (h * (p - w) / pp)
+        if j > 0:
+            add[:, :, :, :-1] += temp[:, :, :, 1:] * ((p - h) * w / pp)
+        elif j < 0:
+            add[:, :, :, 1:] += temp[:, :, :, :-1] * ((p - h) * w / pp)
+        if i > 0 and j > 0:
+            add[:, :, :-1, :-1] += temp[:, :, 1:, 1:] * (h * w / pp)
+        elif i > 0 and j < 0:
+            add[:, :, :-1, 1:] += temp[:, :, 1:, :-1] * (h * w / pp)
+        elif i < 0 and j > 0:
+            add[:, :, 1:, :-1] += temp[:, :, :-1, 1:] * (h * w / pp)
+        elif i < 0 and j < 0:
+            add[:, :, 1:, 1:] += temp[:, :, :-1, :-1] * (h * w / pp)
+        ensembled = ensembled + add
+    return ensembled
 
 
 class DefendedClassifier(nn.Module):
@@ -289,6 +335,9 @@ class DefendedClassifier(nn.Module):
 
         if self.defense == 'none' or self.level == 0:
             return self.staged.decode(encoder(x), self.split)
+
+        if self.defense == 'sr_reference':
+            return self.staged.decode(reference_cifar_sr(encoder, x, self.level), self.split)
 
         if self.defense == 'sr':
             sr = StochasticResonance(

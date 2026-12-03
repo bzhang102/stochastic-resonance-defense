@@ -26,7 +26,8 @@ parser.add_argument('--attacks', type=str, nargs='*', default=['fgsm', 'pgd20', 
 parser.add_argument('--epsilon', type=float, default=8.0 / 255.0)
 parser.add_argument('--adaptive', action='store_true',
     help='Worst-case adversary: craft attacks through every SR forward pass')
-parser.add_argument('--defense', type=str, default='sr', choices=['sr', 'output_ensemble'])
+parser.add_argument('--defense', type=str, default='sr', choices=['sr', 'sr_reference', 'output_ensemble'],
+    help='sr: the method as described in the paper; sr_reference: exact port of the code used for Table 1')
 parser.add_argument('--split', type=str, default=None,
     help='Last stage run under SR (default: before the final linear layer)')
 parser.add_argument('--feature_noise_sigma', type=float, default=0.0,
