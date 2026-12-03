@@ -141,7 +141,8 @@ if __name__ == '__main__':
     log('{:<22}'.format('Method') + ''.join('{:>10}'.format(m) for m in METRICS))
     names = {'clean': 'Clean', 'attacked_d0': 'No Defense'}
     for row in rows:
-        log('{:<22}'.format(names.get(row, 'Ours ({})'.format(row.split('_')[1]))) +
+        label = names[row] if row in names else 'Ours ({})'.format(row.split('_')[1])
+        log('{:<22}'.format(label) +
             ''.join('{:>10.3f}'.format(results[row][m]) for m in METRICS))
     for level in levels[1:]:
         row = 'attacked_d{}'.format(level)
