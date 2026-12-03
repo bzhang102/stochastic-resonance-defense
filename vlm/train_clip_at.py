@@ -53,7 +53,7 @@ if __name__ == '__main__':
     for p in model.vision_model.parameters():
         p.requires_grad_(True)
 
-    encoder = CLIPImageEncoder(model, level=0)
+    encoder = CLIPImageEncoder(model, level=0).to(device)
     preprocess = clip_preprocess(model.config.vision_config.image_size)
 
     dataset = load_dataset(args.dataset, split=args.split)

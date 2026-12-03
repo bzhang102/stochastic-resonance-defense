@@ -47,7 +47,8 @@ class Normalize(torch.nn.Module):
         self.register_buffer('std', torch.tensor(std).view(1, -1, 1, 1))
 
     def forward(self, x):
-        return (x - self.mean.to(x.dtype)) / self.std.to(x.dtype)
+        # Follow the input's device and dtype, so wrappers that were never moved still work
+        return (x - self.mean.to(x.device, x.dtype)) / self.std.to(x.device, x.dtype)
 
 
 class Logger(object):

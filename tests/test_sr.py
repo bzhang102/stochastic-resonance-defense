@@ -436,3 +436,41 @@ if __name__ == '__main__':
                 failures += 1
                 print('FAIL', name, repr(e), flush=True)
     sys.exit(1 if failures else 0)
+
+
+def _gpu():
+    if torch.cuda.is_available():
+        return torch.device('cuda')
+    if getattr(torch.backends, 'mps', None) is not None and torch.backends.mps.is_available():
+        return torch.device('mps')
+    return None
+
+
+@pytest.mark.skipif(_gpu() is None, reason='no GPU')
+def test_wrappers_run_on_gpu():
+    '''Catches device mismatches (CPU buffers, unmoved wrappers) that CPU-only tests cannot'''
+    from transformers import CLIPConfig, CLIPModel
+    from vlm.clip_sr import CLIPImageEncoder
+    from classification.sr_models import build_cifar_model, DefendedClassifier
+    from sr import attacks
+
+    device = _gpu()
+    config = CLIPConfig(
+        text_config=dict(hidden_size=32, intermediate_size=64, num_hidden_layers=2, num_attention_heads=2),
+        vision_config=dict(hidden_size=32, intermediate_size=64, num_hidden_layers=3, num_attention_heads=2,
+                           image_size=64, patch_size=16),
+        projection_dim=16)
+    encoder = CLIPImageEncoder(CLIPModel(config).to(device).eval(), chunk_size=7).to(device).eval()
+    x = torch.rand(2, 3, 64, 64, device=device)
+    target = F.normalize(torch.randn(2, 16, device=device), dim=-1)
+    for level in [0, 2]:
+        encoder.level = level
+        x_adv = attacks.pgd(lambda z, step: -(encoder(z) * target).sum(), x, 0.1, 0.02, 2)
+        assert encoder(x_adv).device.type == device.type
+
+    staged = build_cifar_model('resnet18').to(device).eval()
+    defended = DefendedClassifier(staged, 'sr', level=2, split='layer4', chunk_size=7)
+    x = torch.rand(2, 3, 32, 32, device=device)
+    y = torch.randint(0, 10, (2,), device=device)
+    x_adv = attacks.pgd(attacks.cross_entropy_loss(staged, y), x, 8 / 255, 0.8 / 255, 2)
+    assert defended(x_adv).shape == (2, 10)

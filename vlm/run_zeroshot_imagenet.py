@@ -50,7 +50,7 @@ if __name__ == '__main__':
     model = CLIPModel.from_pretrained(args.model).to(device).eval()
     tokenizer = CLIPTokenizer.from_pretrained(args.model)
     encoder = CLIPImageEncoder(model, fill=args.sr_fill, aggregation=args.sr_aggregation,
-                               chunk_size=args.sr_chunk_size).eval()
+                               chunk_size=args.sr_chunk_size).to(device).eval()
 
     classnames = torchvision.models.ResNet50_Weights.IMAGENET1K_V1.meta['categories']
     text = encode_texts(model, tokenizer, [args.prompt.format(c) for c in classnames], device)
