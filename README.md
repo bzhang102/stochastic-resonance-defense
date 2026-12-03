@@ -68,6 +68,10 @@ Run scripts from the repository root. Data and checkpoint locations come from en
 | Table 6, zero-shot | `scripts/table6_vlm.sh` | CLIP ViT-L/14-336 on COCO-Caption; adversarial training; CLIP ViT-B/32 zero-shot ImageNet |
 | Appendices L, M | `scripts/appendix_l_m.sh` | Feature-space defense + SR; boundary handling |
 
+### Google Colab
+
+[`notebooks/colab_validation.ipynb`](notebooks/colab_validation.ipynb) runs the experiments that need no dataset registration (Tables 1, 5, 6, 9, 10, 15 and Figures 4-5) on a single Colab GPU, stores results in Google Drive, resumes after disconnects, and prints each result next to the paper's numbers.
+
 ### Common options
 
 Every runner accepts the same SR options (see `sr.add_sr_arguments`):

@@ -48,7 +48,9 @@ class CLIPImageEncoder(nn.Module):
 
     def _run_layers(self, hidden, start, end):
         for layer in self.vision.encoder.layers[start:end]:
-            hidden = layer(hidden, None, None)[0]
+            output = layer(hidden, None, None)
+            # Older transformers return a tuple, newer versions may return the tensor
+            hidden = output[0] if isinstance(output, (tuple, list)) else output
         return hidden
 
     def spatial_encoder(self, x):
