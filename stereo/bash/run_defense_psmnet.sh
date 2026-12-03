@@ -50,7 +50,7 @@ for ATTACK in "${ATTACKS[@]}"; do
     run_defense $ATTACK sr_d1 --defense_method stochastic_resonance --sr_level 1
     run_defense $ATTACK sr_d2 --defense_method stochastic_resonance --sr_level 2
 
-    # Baselines (noise levels are not specified in the paper; tune as needed)
+    # Baselines
     run_defense $ATTACK latent_smoothing --defense_method latent_smoothing \
         --n_sample_smoothing 8 --sigma_smoothing 0.1
     run_defense $ATTACK randomized_smoothing --defense_method randomized_smoothing \

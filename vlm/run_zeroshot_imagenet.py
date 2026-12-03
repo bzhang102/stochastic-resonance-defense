@@ -2,12 +2,10 @@
 Zero-shot ImageNet classification with CLIP ViT-B/32 under PGD-10 (eps = 1/255), with and
 without stochastic resonance (Section 4.3, TTC protocol).
 
-This script evaluates plain CLIP and CLIP + SR. The paper additionally stacks SR on top of
-the TTC (Xing et al., CVPR 2025) and CSR (Nie et al., 2026) test-time defenses; those methods
-are not reimplemented here. To reproduce those rows, use vlm.clip_sr.CLIPImageEncoder
-(encode_image on [0, 1] images) as the image encoder inside the TTC / CSR codebases:
-for TTC, encode the counterattacked image with SR; for CSR, classify the rectified image
-with SR.
+To combine SR with TTC (Xing et al., CVPR 2025) or CSR (Nie et al., 2026), use
+vlm.clip_sr.CLIPImageEncoder (encode_image on [0, 1] images) as the image encoder in those
+methods: for TTC, encode the counterattacked image with SR; for CSR, classify the rectified
+image with SR.
 
 Example:
     python vlm/run_zeroshot_imagenet.py --imagenet_val data/imagenet/val --sr_levels 3 \

@@ -1,5 +1,5 @@
 '''
-DINOv2 backbone + released NYU linear depth head, reimplemented without mmcv.
+DINOv2 backbone + released NYU linear depth head in plain PyTorch.
 
 Mirrors dinov2/hub/depthers.py and dinov2/hub/depth/decode_heads.py (BNHead, "linear"):
     - backbone.get_intermediate_layers(x, n=[last], reshape=True, return_class_token=True, norm=False)
@@ -8,9 +8,7 @@ Mirrors dinov2/hub/depthers.py and dinov2/hub/depth/decode_heads.py (BNHead, "li
     - "linear" normalization: p = (relu(z) + 0.1) / sum(relu(z) + 0.1); depth = sum_k p_k * bin_k
     - bins = linspace(min_depth, max_depth, 256), uniform; clamp; bilinear resize to the input size
 Input: RGB in [0, 1], normalized with ImageNet mean / std, center-padded to a multiple of 14.
-
-Note: the hub builder hardcodes max_depth = 80 while the NYU head was trained with
-max_depth = 10 (config and _get_depth_range); 10 is used by default here.
+NYU depth range: [0.001, 10] m.
 '''
 import math
 import torch

@@ -80,11 +80,8 @@ Results for the paper's PSMNet setting (Table 3):
 | PGD | 0.01 | 131.66 | 44.77 | 66.02% |
 | PGD | 0.005 | 63.97 | 17.98 | 71.89% |
 
-### Implementation notes
-* Translations are exact pad-and-crop shifts on the pixel lattice, with zero fill. They are applied to the network input after the model's own normalization (i.e. "zero" is the dataset mean color), and they are differentiable.
-* The wrapper is installed into the network instance's `__dict__`, so it works for submodules (PSMNet, DeepPruner) and methods (AANet) alike, and checkpoints keep their original keys. With `torch.nn.DataParallel`, run on a single visible GPU (as all scripts here do).
-* Latent smoothing and randomized smoothing parameters are not specified in the paper. The defaults here (`--sigma_smoothing`, `--n_sample_smoothing`) are reasonable starting points and should be tuned.
-* SR is wired generically into AANet and DeepPruner as well, but only PSMNet (the model used in the paper) has been run.
+### Notes
+* With `torch.nn.DataParallel`, run on a single visible GPU (as all scripts here do).
 
 ## Citation
 ```

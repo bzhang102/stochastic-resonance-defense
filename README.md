@@ -32,7 +32,7 @@ logits = head(sr_encoder(images))                                     # images i
 | `stereo/` | PSMNet on KITTI, built on [Stereopagnosia](https://github.com/alexklwong/stereopagnosia). See [`stereo/README.md`](stereo/README.md) |
 | `optical_flow/` | RAFT on DAVIS (PGD / FGSM, output-space ensemble baseline, adverse weather) |
 | `segmentation/` | SegFormer on Cityscapes (CosPGD / SegPGD, mIoU and boundary mIoU) |
-| `depth/` | DINOv2 ViT-B/14 and ViT-L/14 with the released NYU linear head (reimplemented without mmcv) |
+| `depth/` | DINOv2 ViT-B/14 and ViT-L/14 with the released NYU linear head |
 | `vlm/` | CLIP ViT-L/14-336 alignment on COCO-Caption (+ adversarial training baseline), CLIP ViT-B/32 zero-shot ImageNet |
 | `scripts/` | One script per table or figure, plus `run_all.sh` |
 | `tests/` | Tests with small random models, covering the core, the attacks and every task integration |
@@ -105,29 +105,6 @@ Every runner accepts the same SR options (see `sr.add_sr_arguments`):
 | DINOv2 + NYU linear head | torch hub / dl.fbaipublicfiles.com, downloaded automatically |
 | CLIP | Hugging Face `openai/clip-vit-large-patch14-336`, `openai/clip-vit-base-patch32` |
 | PSMNet | `stereo/setup/setup_model_psmnet.py` |
-
-## Implementation choices not specified in the paper
-
-The paper leaves the following details open. Each is a command-line option, so it can be changed:
-
-* **Where SR is applied.** CIFAR models: before the final linear layer (Appendix G). ImageNet ResNet-50: through residual block 2, the best setting in Table 12. ViT-S and MLP-Mixer: through all blocks, with CLS / prefix tokens averaged and the final norm and head run once (`--split block_k` to change). CLIP: second-to-last layer (Appendix J). DINOv2: the layer that feeds the depth head. RAFT: feature encoder only. SegFormer: all four encoder stages.
-* **Zero fill.** Classification translates the [0, 1] image (zero = black). Stereo, flow, segmentation and depth translate the network's normalized input (zero = mean color). Appendix M shows that the boundary treatment changes results by less than 1 point.
-* **Resonance level.** Table 1 does not state d. The scripts use `LEVEL=3` (Figure 2 sweeps 1–4).
-* **ImageNet attack.** PGD-10 with step 2.5·ε/10, no random start, non-adaptive. Evaluated on a fixed 5,000-image subset of the validation set (`--n_sample_max -1` for all 50,000).
-* **ViT-S weights.** timm `vit_small_patch16_224.augreg_in21k_ft_in1k`. The clean accuracy reported in Table 2 (72.9) suggests the paper used a different checkpoint.
-* **MLP-Mixer.** timm `mixer_b16_224.goog_in21k_ft_in1k`, frozen. A linear head is trained for 10 epochs on 224×224 upsampled CIFAR images, and SR translations act on the 224 lattice. Attacks: FGSM and PGD-10.
-* **Segmentation.** SegFormer-B0 evaluated at 512×1024. CosPGD / SegPGD with α = 0.01, 20 iterations and random start. Boundary mIoU counts ground-truth pixels within 5 px of a label change.
-* **Depth.** The NYU head uses `max_depth = 10`, matching its training config (the DINOv2 hub builder hardcodes 80). No Eigen crop by default (`--eigen_crop`).
-* **CLIP adversarial training.** 1 epoch, AdamW, learning rate 1e-5, with the same PGD as at evaluation, on COCO-Caption val instances 500 onward.
-* **Optical flow.** RAFT-large (torchvision `C_T_SKHT_V2`) at 480×856 with 12 flow updates. EPE is measured against the clean, undefended prediction.
-* **Stereo baselines.** Latent smoothing σ = 0.1 (relative to feature std) and randomized smoothing σ = 0.02, each with 8 samples.
-
-### Not reimplemented
-
-* **TTC, CSR and AOM** (CLIP defenses in Section 4.3). `vlm.clip_sr.CLIPImageEncoder.encode_image` is a drop-in SR image encoder for their codebases.
-* **The feature-space attack of Ukita & Ohki (2023)** (Appendix L). Its adversarial examples can be evaluated with `--adv_inputs`. The feature-noise defense is `--feature_noise_sigma`.
-* **Distracting Downpour weather perturbations.** Generate them with the authors' code, then evaluate with `--perturbed_root`.
-* **FD, CAS, CIFS, FSR and TTE baseline rows of Table 1.** These come from the FSR codebase. An output-space ensemble in the spirit of TTE is available as `--defense output_ensemble`.
 
 ## Citation
 

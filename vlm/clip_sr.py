@@ -6,7 +6,7 @@ Spatial features are taken from the second-to-last layer of the vision transform
 layer, post-LayerNorm (on CLS) and visual projection are run once on the aggregated tokens.
 
 CLIPImageEncoder.encode_image(x) takes [0, 1] images at the model resolution and can be
-used as a drop-in image encoder in other CLIP defense codebases (e.g. TTC, CSR).
+used as the image encoder in other CLIP defenses (e.g. TTC, CSR).
 '''
 import os, sys
 
