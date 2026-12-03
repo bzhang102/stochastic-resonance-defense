@@ -8,7 +8,7 @@ layer, post-LayerNorm (on CLS) and visual projection are run once on the aggrega
 CLIPImageEncoder.encode_image(x) takes [0, 1] images at the model resolution and can be
 used as the image encoder in other CLIP defenses (e.g. TTC, CSR).
 '''
-import os, sys
+import inspect, os, sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
@@ -48,8 +48,12 @@ class CLIPImageEncoder(nn.Module):
 
     def _run_layers(self, hidden, start, end):
         for layer in self.vision.encoder.layers[start:end]:
-            output = layer(hidden, None, None)
-            # Older transformers return a tuple, newer versions may return the tensor
+            # transformers < 5: (hidden, attention_mask, causal_attention_mask) -> tuple
+            # transformers >= 5: (hidden, attention_mask) -> tensor
+            if 'causal_attention_mask' in inspect.signature(layer.forward).parameters:
+                output = layer(hidden, None, None)
+            else:
+                output = layer(hidden, None)
             hidden = output[0] if isinstance(output, (tuple, list)) else output
         return hidden
 
@@ -83,6 +87,15 @@ class CLIPImageEncoder(nn.Module):
         return self.encode_image(x)
 
 
+def projected_features(output):
+    '''
+    CLIPModel.get_{image,text}_features: a tensor in transformers < 5, an output object
+    with the projected embedding in pooler_output in transformers >= 5
+    '''
+
+    return output if torch.is_tensor(output) else output.pooler_output
+
+
 def clip_preprocess(size):
     '''
     CLIP resize (shortest side, bicubic) + center crop, without normalization ([0, 1] output)
@@ -99,5 +112,5 @@ def encode_texts(model, tokenizer, texts, device, batch_size=256):
     embeddings = []
     for start in range(0, len(texts), batch_size):
         tokens = tokenizer(texts[start:start + batch_size], padding=True, truncation=True, return_tensors='pt').to(device)
-        embeddings.append(F.normalize(model.get_text_features(**tokens), dim=-1))
+        embeddings.append(F.normalize(projected_features(model.get_text_features(**tokens)), dim=-1))
     return torch.cat(embeddings)

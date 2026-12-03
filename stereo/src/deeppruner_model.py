@@ -255,6 +255,10 @@ class DeepPrunerModel(object):
                 path to model weights
         '''
 
-        self.model = torch.nn.DataParallel(self.model)
-        state_dict = torch.load(restore_path)
-        self.model.load_state_dict(state_dict['state_dict'], strict=True)
+        state_dict = torch.load(restore_path, map_location=self.device)['state_dict']
+        if self.device.type == 'cuda':
+            self.model = torch.nn.DataParallel(self.model)
+        else:
+            # nn.DataParallel would move the model to a GPU whenever one exists
+            state_dict = {k[len('module.'):] if k.startswith('module.') else k: v for k, v in state_dict.items()}
+        self.model.load_state_dict(state_dict, strict=True)

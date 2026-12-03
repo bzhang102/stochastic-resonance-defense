@@ -350,7 +350,7 @@ def test_dinov2_linear_head_and_loader():
 @pytest.mark.skipif(not _has('transformers'), reason='transformers not installed')
 def test_clip_encoder_matches_hf_and_sr_runs():
     from transformers import CLIPConfig, CLIPModel
-    from vlm.clip_sr import CLIPImageEncoder
+    from vlm.clip_sr import CLIPImageEncoder, projected_features
 
     config = CLIPConfig(
         text_config=dict(hidden_size=32, intermediate_size=64, num_hidden_layers=2, num_attention_heads=2),
@@ -361,7 +361,7 @@ def test_clip_encoder_matches_hf_and_sr_runs():
     encoder = CLIPImageEncoder(model, level=0).eval()
     x = torch.rand(2, 3, 64, 64)
     with torch.no_grad():
-        ref = F.normalize(model.get_image_features(pixel_values=encoder.normalize(x)), dim=-1)
+        ref = F.normalize(projected_features(model.get_image_features(pixel_values=encoder.normalize(x))), dim=-1)
         assert torch.allclose(encoder(x), ref, atol=1e-5)
         encoder.level = 1
         assert encoder(x).shape == ref.shape

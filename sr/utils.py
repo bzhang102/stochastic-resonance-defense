@@ -105,3 +105,28 @@ class Timer(object):
     def sync(self):
         if self.device.type == 'cuda':
             torch.cuda.synchronize()
+
+
+def load_checkpoint(path_or_url):
+    '''
+    torch.load on CPU for a local path or URL. PyTorch >= 2.6 loads tensors-only by default;
+    published checkpoints that also store metadata (e.g. mmcv heads) are loaded fully
+    as a fallback, with a warning.
+    '''
+
+    import pickle
+    import warnings
+
+    def load(weights_only):
+        kwargs = {} if weights_only is None else {'weights_only': weights_only}
+        if path_or_url.startswith(('http://', 'https://')):
+            return torch.hub.load_state_dict_from_url(path_or_url, map_location='cpu', **kwargs)
+        return torch.load(path_or_url, map_location='cpu', **kwargs)
+
+    try:
+        return load(None)
+    except (pickle.UnpicklingError, RuntimeError) as error:
+        if 'weights_only' not in str(error) and 'Weights only' not in str(error):
+            raise
+        warnings.warn('{} contains non-tensor data; loading with weights_only=False'.format(path_or_url))
+        return load(False)

@@ -16,7 +16,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from sr.core import StochasticResonance, OutputEnsemble, LatentNoise, make_transforms
-from sr.utils import Normalize, IMAGENET_MEAN, IMAGENET_STD
+from sr.utils import Normalize, IMAGENET_MEAN, IMAGENET_STD, load_checkpoint
 
 
 class StagedModel(nn.Module):
@@ -311,7 +311,7 @@ def load_state_dict(model, path, strict=True):
     DataParallel 'module.' prefixes
     '''
 
-    checkpoint = torch.load(path, map_location='cpu')
+    checkpoint = load_checkpoint(path)
     if isinstance(checkpoint, dict):
         for key in ['state_dict', 'model_state_dict', 'model', 'net']:
             if key in checkpoint and isinstance(checkpoint[key], dict):

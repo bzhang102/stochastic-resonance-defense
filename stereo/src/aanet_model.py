@@ -274,4 +274,6 @@ class AANetModel(object):
         '''
 
         utils.load_pretrained_net(self.model, restore_path, no_strict=True)
-        self.model = torch.nn.DataParallel(self.model)
+        if self.device.type == 'cuda':
+            # On CPU, skip nn.DataParallel: it would move the model to a GPU whenever one exists
+            self.model = torch.nn.DataParallel(self.model)

@@ -14,7 +14,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from sr.utils import Normalize, IMAGENET_MEAN, IMAGENET_STD
+from sr.utils import Normalize, IMAGENET_MEAN, IMAGENET_STD, load_checkpoint
 
 
 HEAD_URL = 'https://dl.fbaipublicfiles.com/dinov2/{name}/{name}_nyu_linear_head.pth'
@@ -56,11 +56,7 @@ class DinoV2Depth(nn.Module):
         self.normalize = Normalize(IMAGENET_MEAN, IMAGENET_STD)
         self.encoder_wrapper = None
 
-        if head_path is None:
-            state = torch.hub.load_state_dict_from_url(HEAD_URL.format(name=name), map_location='cpu')
-        else:
-            state = torch.load(head_path, map_location='cpu')
-        self.load_head(state)
+        self.load_head(load_checkpoint(head_path or HEAD_URL.format(name=name)))
 
     def load_head(self, checkpoint):
         state = checkpoint.get('state_dict', checkpoint) if isinstance(checkpoint, dict) else checkpoint
