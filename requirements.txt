@@ -1,0 +1,9 @@
+torch>=2.0
+torchvision>=0.15
+numpy
+pillow
+scipy
+timm>=0.9
+transformers>=4.38
+datasets
+pytest

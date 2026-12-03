@@ -1,90 +1,136 @@
-# Stochastic Resonance: Test-Time Defense for Stereo Networks
+# Stochastic Resonance: Test-Time Defense Against Adversarial Attacks
 
-PyTorch implementation of the stereo matching experiments in
-*Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles* (NeurIPS 2026)
+PyTorch implementation of *Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles* (NeurIPS 2026). It covers every experiment in the paper: image classification, stereo matching, optical flow, semantic segmentation, monocular depth and vision-language alignment.
 
 \[[arxiv](https://arxiv.org/abs/2510.03224)\] \[[project page](https://donglao.github.io/sr/)\]
 
 Authors: Dong Lao, Yuxiang Zhang, Haniyeh Ehsani Oskouie, Yangchao Wu, Alex Wong, Stefano Soatto
 
-This repository is built on [Stereopagnosia](https://github.com/alexklwong/stereopagnosia) (Wong et al., AAAI 2021). It reuses that repository's KITTI benchmark, pretrained stereo models, and FGSM / I-FGSM attacks, and adds stochastic resonance as a training-free test-time defense.
+## Method
 
-## About stochastic resonance
+Stochastic resonance (SR) "combats noise with noise". The input is perturbed by small integer-pixel translations $g_i$, each translated image is encoded, every feature map is mapped back to the reference frame, and the aligned maps are averaged:
 
-Stochastic resonance "combats noise with noise". It applies small integer-pixel translations $g_i$ to the input, encodes each translated image, aligns every feature map back to the reference frame, and averages:
+$$\hat\phi(x) = \frac{1}{N}\sum_{i=1}^{N} A_{g_i}\big(\phi(g_i(x))\big),\qquad \{g_i\} = \{(u,v)\in\mathbb{Z}^2 : |u|,|v|\le d\},\quad N=(2d+1)^2$$
 
-$$\hat\phi(x) = \frac{1}{N}\sum_{i=1}^{N} A_{g_i}\big(\phi(g_i(x))\big),\qquad \{g_i\} = \{(u,v)\in\mathbb{Z}^2 : |u|\le d_x, |v|\le d_y\},\ N=(2d_x+1)(2d_y+1)$$
+$A_g$ upsamples the feature map to the input pixel lattice (nearest neighbor) and applies the inverse integer translation there. After averaging, the result is average-pooled back to the feature resolution. The rest of the network runs once on the aggregated features. SR needs no training and works with any architecture or attack.
 
-$A_g$ does three things: it upsamples the feature map to the input pixel lattice (nearest neighbor), applies the inverse integer translation there, and, after averaging, average-pools back to the feature resolution. For stereo, SR is applied to the feature extractor of the stereo network (before cost volume construction), separately for the left and right images. The cost volume and 3D aggregation run only once. No training or fine-tuning is needed.
+The core is a single module, `sr.StochasticResonance(encoder, transforms)`. It wraps any encoder that returns a feature map, a feature pyramid (list or tuple), or token maps with CLS tokens (non-spatial outputs are averaged across transforms):
 
-## What this repository adds
+```python
+from sr import StochasticResonance, make_transforms
 
-| File | Purpose |
+sr_encoder = StochasticResonance(encoder, make_transforms(level=2))   # 25 translations
+logits = head(sr_encoder(images))                                     # images in [0, 1]
+```
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| `src/stochastic_resonance.py` | `StochasticResonance` (Eq. 1) for any encoder that returns a feature map or a list/tuple of feature maps (pyramids). Also contains the `LatentNoise` encoder wrapper used by the latent smoothing baseline, and helpers that install a wrapper on a network's `feature_extraction` without touching its state dict |
-| `src/stereo_model.py` | `StereoModel.set_defense(...)`: `none`, `stochastic_resonance`, `randomized_smoothing`, `latent_smoothing`. Applies to `forward` and to `compute_loss`, so attacks can also differentiate through the defense |
-| `src/run_defense.py`, `src/defense_main.py` | Evaluates a defense on clean images and on perturbations saved by `run_perturb_model.py`, and reports MAE / RMSE / D1-error plus Error Reduced (%) |
-| `src/run_perturb_model.py` | New `--defense_method`/`--sr_level` flags for an **adaptive (worst-case) adversary** that attacks through the defense |
-| `src/summarize_defense.py` | Collects `results.json` files into a Table 3-style summary |
-| `bash/run_defense_psmnet.sh` | Reproduces Table 3 (PSMNet, FGSM and PGD/I-FGSM, $\epsilon\in\{0.02, 0.01, 0.005, 0.002\}$) |
-| `bash/run_perturb_adaptive_sr_psmnet.sh` | Adaptive attacks against SR |
-| `bash/run_defense_clean_psmnet.sh` | Clean performance with SR |
+| `sr/` | Task-agnostic core. `core.py`: translations, rotations, boundary fill modes, `StochasticResonance`, `OutputEnsemble` (output-space baseline), `LatentNoise`, and a helper that installs a wrapper on a network attribute without changing its state dict. `attacks.py`: FGSM / PGD, plus C&W, CosPGD and SegPGD losses. `utils.py` |
+| `classification/` | CIFAR-10 (AT / TRADES / MART, adaptive and non-adaptive), ImageNet (ViT-S, ResNet-50 layer and rotation ablations), MLP-Mixer, CIFAR-10-C, training scripts, and `analysis/` (Tables 7, 8, 9, 10, 14) |
+| `stereo/` | PSMNet on KITTI, built on [Stereopagnosia](https://github.com/alexklwong/stereopagnosia). See [`stereo/README.md`](stereo/README.md) |
+| `optical_flow/` | RAFT on DAVIS (PGD / FGSM, output-space ensemble baseline, adverse weather) |
+| `segmentation/` | SegFormer on Cityscapes (CosPGD / SegPGD, mIoU and boundary mIoU) |
+| `depth/` | DINOv2 ViT-B/14 and ViT-L/14 with the released NYU linear head (reimplemented without mmcv) |
+| `vlm/` | CLIP ViT-L/14-336 alignment on COCO-Caption (+ adversarial training baseline), CLIP ViT-B/32 zero-shot ImageNet |
+| `scripts/` | One script per table or figure, plus `run_all.sh` |
+| `tests/` | Tests with small random models, covering the core, the attacks and every task integration |
 
-PSMNet was also made device-agnostic (the hardcoded `.cuda()` calls were removed), so it can run on CPU.
-
-## Reproducing Table 3 (stereo matching)
-
-After setting up the environment, data and pretrained models (see below):
+## Installation
 
 ```
-# 1. Craft perturbations against the undefended PSMNet (non-adaptive setting)
-bash bash/run_perturb_fgsm_psmnet.sh
-bash bash/run_perturb_ifgsm_psmnet.sh
-
-# 2. Evaluate no defense / latent smoothing / randomized smoothing / SR (d = 1, 2)
-bash bash/run_defense_psmnet.sh
-cat perturb_models/psmnet/defense_summary.txt
+python -m venv sr-env && source sr-env/bin/activate
+pip install -r requirements.txt
+pip install git+https://github.com/fra31/auto-attack    # only for AutoAttack in Table 1
+python -m pytest tests -q                               # checks the installation (~2 min on CPU)
 ```
 
-To evaluate a single setting:
-```
-python src/run_defense.py \
---image0_path testing/kitti_scene_flow_test_image0.txt \
---image1_path testing/kitti_scene_flow_test_image1.txt \
---ground_truth_path testing/kitti_scene_flow_test_disparity.txt \
---noise0_dirpath perturb_models/psmnet/ifgsm/both_norm5e3_lr125e4/noise0_output \
---noise1_dirpath perturb_models/psmnet/ifgsm/both_norm5e3_lr125e4/noise1_output \
---n_height 256 \
---n_width 640 \
---stereo_method psmnet \
---stereo_model_restore_path pretrained_models/PSMNet/pretrained_model_KITTI2015.tar \
---defense_method stochastic_resonance \
---sr_level 2 \
---output_path perturb_models/psmnet/ifgsm/both_norm5e3_lr125e4/defense/sr_d2 \
---device gpu
-```
+The stereo experiment pins its own older environment; see [`stereo/README.md`](stereo/README.md).
 
-Useful options:
-* `--sr_level d` (or `--sr_d_x`, `--sr_d_y`) sets the translation radius. Cost is $(2d+1)^2$ feature-extractor passes per image.
-* `--sr_chunk_size k` forwards only `k` translations at a time, to bound memory for large `d`.
-* `--sr_boundary zero|valid`: `zero` (default, as in the paper) averages over all $N$ translations with zero fill. `valid` averages each location only over translations that did not zero-fill it (Appendix M).
+## Reproducing the paper
 
-Results for the paper's PSMNet setting (Table 3):
+Run scripts from the repository root. Data and checkpoint locations come from environment variables defined in `scripts/common.sh` (`DATA`, `CKPT`, `OUT`, `CIFAR10`, `IMAGENET_VAL`, `DAVIS`, `CITYSCAPES`, `NYU_LIST`, `DEVICE`). By default they point to `data/`, `checkpoints/` and `outputs/`. Each run writes `results.txt` (log and final table) and `results.json` to its output directory.
 
-| Attack | $\epsilon$ | No Defense MAE | Ours (d=2) MAE | Error Reduced |
-|---|---|---|---|---|
-| FGSM | 0.02 | 14.83 | 9.22 | 37.82% |
-| FGSM | 0.01 | 8.49 | 6.13 | 27.78% |
-| PGD | 0.01 | 131.66 | 44.77 | 66.02% |
-| PGD | 0.005 | 63.97 | 17.98 | 71.89% |
+| Paper | Script | Model / data |
+|---|---|---|
+| Table 1 | `scripts/table1_cifar10.sh` | CIFAR-10; AT ResNet-18, TRADES WRN-34-10, MART ResNet-18; FGSM, PGD-20, PGD-100, C&W, Ensemble, AutoAttack; worst-case with `--adaptive` |
+| Figure 2 | `scripts/fig2_cifar10_levels.sh` | AT ResNet-18, d = 1–4 |
+| Table 2 | `scripts/table2_imagenet_vit.sh` | ImageNet, ViT-S/16, PGD at ε ∈ {8,4,2,1}/255 |
+| Tables 9, 12, 13 | `scripts/table12_13_imagenet_resnet50.sh` | ImageNet ResNet-50: SR through stem / block 1–3; translations vs rotations |
+| Tables 7, 8, 9, 10, 14 | `scripts/analysis.sh` | Correlation of aligned perturbation terms (ViT-S, adaptive PGD-100); DINO embedding distance; speed and memory; feature alignment |
+| Table 11, CIFAR-10-C | `scripts/table11_cifar10c.sh` | CIFAR ResNet-50 (trained by the script), SR through block 2 |
+| Table 15 | `scripts/table15_mixer.sh` | MLP-Mixer-B/16 with a CIFAR-10 linear head |
+| Table 3, Figure 3 | `scripts/table3_stereo.sh` | PSMNet, KITTI 2015, FGSM / I-FGSM, latent and randomized smoothing baselines |
+| Figures 4, 5, weather | `scripts/fig4_5_optical_flow.sh` | RAFT, DAVIS, ε = 10/256 |
+| Table 4 | `scripts/table4_segmentation.sh` | Cityscapes, CosPGD / SegPGD at ε ∈ {2,4,8}/255 |
+| Table 5 | `scripts/table5_depth.sh` | NYU-V2, DINOv2 ViT-B/14 and ViT-L/14, PGD-10 at ε = 8/255 |
+| Table 6, zero-shot | `scripts/table6_vlm.sh` | CLIP ViT-L/14-336 on COCO-Caption; adversarial training; CLIP ViT-B/32 zero-shot ImageNet |
+| Appendices L, M | `scripts/appendix_l_m.sh` | Feature-space defense + SR; boundary handling |
 
-### Implementation notes
-* Translations are exact pad-and-crop shifts on the pixel lattice, with zero fill. They are applied to the network input after the model's own normalization (i.e. "zero" is the dataset mean color), and they are differentiable.
-* The wrapper is installed into the network instance's `__dict__`, so it works for submodules (PSMNet, DeepPruner) and methods (AANet) alike, and checkpoints keep their original keys. With `torch.nn.DataParallel`, run on a single visible GPU (as all scripts here do).
-* Latent smoothing and randomized smoothing parameters are not specified in the paper. The defaults here (`--sigma_smoothing`, `--n_sample_smoothing`) are reasonable starting points and should be tuned.
-* SR is wired generically into AANet and DeepPruner as well, but only PSMNet (the model used in the paper) has been run.
+### Common options
+
+Every runner accepts the same SR options (see `sr.add_sr_arguments`):
+
+* `--sr_levels 1 2 3`: evaluates several resonance levels in one run. N = (2d+1)² transforms; `0` disables SR.
+* `--sr_family translation|rotation`, `--sr_rotation_step`: purposeful perturbations (Appendix E.2).
+* `--sr_fill zero|reflect|replicate|circular`, `--sr_aggregation mean|valid`: boundary handling (Appendix M).
+* `--sr_chunk_size k`: forwards only k transforms at a time, to bound memory.
+* `--adaptive`: worst-case adversary. Attacks are crafted through every SR forward pass. Without it (the default), attacks are crafted against the undefended model and then evaluated with SR.
+
+### Data
+
+| Dataset | Expected layout |
+|---|---|
+| CIFAR-10 | downloaded automatically by torchvision to `$CIFAR10` |
+| CIFAR-10-C | `$CIFAR10C/<corruption>.npy`, `labels.npy` ([Hendrycks & Dietterich](https://zenodo.org/record/2535967)) |
+| ImageNet | validation set in ImageFolder layout (`val/<wnid>/*.JPEG`) |
+| KITTI 2012 / 2015 | see `stereo/README.md` |
+| DAVIS 2017 | `$DAVIS/JPEGImages/480p/<sequence>/*.jpg` |
+| Cityscapes | `$CITYSCAPES/leftImg8bit/val/...`, `$CITYSCAPES/gtFine/val/..._gtFine_labelIds.png` |
+| NYU-V2 | a list file with one `<rgb> <depth>` pair per line; depth as `.npy` (meters) or 16-bit `.png` (millimeters, `--depth_png_scale 1000`) |
+| COCO-Caption | downloaded from Hugging Face (`lmms-lab/COCO-Caption`, `val` split) |
+
+### Checkpoints
+
+| Model | Source |
+|---|---|
+| TRADES WRN-34-10 | [TRADES release](https://github.com/yaodongyu/TRADES) (`model_cifar_wrn.pt`) |
+| MART ResNet-18 | [MART release](https://github.com/YisenWang/MART) |
+| AT ResNet-18 | no public release; train with `python classification/train_cifar.py --arch resnet18 --adversarial` |
+| CIFAR ResNet-50 | `python classification/train_cifar.py --arch resnet50` |
+| ViT-S, MLP-Mixer | timm, downloaded automatically |
+| ResNet-50 (ImageNet), RAFT | torchvision, downloaded automatically |
+| SegFormer | Hugging Face, `nvidia/segformer-b0-finetuned-cityscapes-1024-1024` |
+| DINOv2 + NYU linear head | torch hub / dl.fbaipublicfiles.com, downloaded automatically |
+| CLIP | Hugging Face `openai/clip-vit-large-patch14-336`, `openai/clip-vit-base-patch32` |
+| PSMNet | `stereo/setup/setup_model_psmnet.py` |
+
+## Implementation choices not specified in the paper
+
+The paper leaves the following details open. Each is a command-line option, so it can be changed:
+
+* **Where SR is applied.** CIFAR models: before the final linear layer (Appendix G). ImageNet ResNet-50: through residual block 2, the best setting in Table 12. ViT-S and MLP-Mixer: through all blocks, with CLS / prefix tokens averaged and the final norm and head run once (`--split block_k` to change). CLIP: second-to-last layer (Appendix J). DINOv2: the layer that feeds the depth head. RAFT: feature encoder only. SegFormer: all four encoder stages.
+* **Zero fill.** Classification translates the [0, 1] image (zero = black). Stereo, flow, segmentation and depth translate the network's normalized input (zero = mean color). Appendix M shows that the boundary treatment changes results by less than 1 point.
+* **Resonance level.** Table 1 does not state d. The scripts use `LEVEL=3` (Figure 2 sweeps 1–4).
+* **ImageNet attack.** PGD-10 with step 2.5·ε/10, no random start, non-adaptive. Evaluated on a fixed 5,000-image subset of the validation set (`--n_sample_max -1` for all 50,000).
+* **ViT-S weights.** timm `vit_small_patch16_224.augreg_in21k_ft_in1k`. The clean accuracy reported in Table 2 (72.9) suggests the paper used a different checkpoint.
+* **MLP-Mixer.** timm `mixer_b16_224.goog_in21k_ft_in1k`, frozen. A linear head is trained for 10 epochs on 224×224 upsampled CIFAR images, and SR translations act on the 224 lattice. Attacks: FGSM and PGD-10.
+* **Segmentation.** SegFormer-B0 evaluated at 512×1024. CosPGD / SegPGD with α = 0.01, 20 iterations and random start. Boundary mIoU counts ground-truth pixels within 5 px of a label change.
+* **Depth.** The NYU head uses `max_depth = 10`, matching its training config (the DINOv2 hub builder hardcodes 80). No Eigen crop by default (`--eigen_crop`).
+* **CLIP adversarial training.** 1 epoch, AdamW, learning rate 1e-5, with the same PGD as at evaluation, on COCO-Caption val instances 500 onward.
+* **Optical flow.** RAFT-large (torchvision `C_T_SKHT_V2`) at 480×856 with 12 flow updates. EPE is measured against the clean, undefended prediction.
+* **Stereo baselines.** Latent smoothing σ = 0.1 (relative to feature std) and randomized smoothing σ = 0.02, each with 8 samples.
+
+### Not reimplemented
+
+* **TTC, CSR and AOM** (CLIP defenses in Section 4.3). `vlm.clip_sr.CLIPImageEncoder.encode_image` is a drop-in SR image encoder for their codebases.
+* **The feature-space attack of Ukita & Ohki (2023)** (Appendix L). Its adversarial examples can be evaluated with `--adv_inputs`. The feature-noise defense is `--feature_noise_sigma`.
+* **Distracting Downpour weather perturbations.** Generate them with the authors' code, then evaluate with `--perturbed_root`.
+* **FD, CAS, CIFS, FSR and TTE baseline rows of Table 1.** These come from the FSR codebase. An output-space ensemble in the spirit of TTE is available as `--defense output_ensemble`.
 
 ## Citation
+
 ```
 @inproceedings{lao2026stochastic,
   title={Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles},
@@ -92,213 +138,6 @@ Results for the paper's PSMNet setting (Table 3):
   booktitle={Advances in Neural Information Processing Systems},
   year={2026}
 }
-
-@inproceedings{wong2021stereopagnosia,
-  title={Stereopagnosia: Fooling Stereo Networks with Adversarial Perturbations},
-  author={Wong, Alex and Mundhra, Mukund and Soatto, Stefano},
-  booktitle={Proceedings of the AAAI Conference on Artificial Intelligence},
-  volume={35},
-  year={2021}
-}
 ```
 
----
-
-The sections below are from the original Stereopagnosia repository and still apply.
-
-## Setting up your virtual environment <a name="setting-up-virtual-environment"></a>
-```
-virtualenv -p /usr/bin/python3 stereopagnosia-py3env
-source stereopagnosia-py3env/bin/activate
-pip install opencv-python scipy scikit-learn scikit-image matplotlib future yacs pandas gdown
-pip install numpy==1.16.4 gast==0.2.2
-pip install Pillow==6.1.0 torch==1.2.0 torchvision==0.4.0 tensorboard==1.14.0
-```
-
-In order to run the experiments for AANet, you will need to compile their deformable convolutions (deform_conv_cuda).
-
-Because Ubuntu 20.04 ships with gcc8, you may have trouble compiling using their [instructions](https://github.com/alexklwong/stereopagnosia/tree/master/external_src/aanet#installation). 
-
-For the ease of use, you can consider copying the binary that matches your system in 
-```
-external_src/aanet/nets/deform_conv/ubuntu1604
-external_src/aanet/nets/deform_conv/ubuntu2004
-```
-into
-```
-external_src/aanet/nets/deform_conv
-```
-For example, when using Ubuntu 20.04 with python 3.7:
-```
-cp external_src/aanet/nets/deform_conv/ubuntu2004/deform_conv_cuda.cpython-37m-x86_64-linux-gnu.so external_src/aanet/nets/deform_conv
-```
-
-## Setting up your data directories <a name="setting-up-data-directories"></a>
-Assuming you have the KITTI stereo flow (KITTI 2012) and KITTI scene flow (KITTI 2015) datasets:
-
-```
-mkdir data
-ln -s /path/to/kitti_stereo_flow/ data/kitti_stereo_flow
-ln -s /path/to/kitti_scene_flow/ data/kitti_scene_flow
-
-python setup/setup_dataset_kitti.py
-```
-
-## Setting up pretrained models <a name="setting-up-pretrained-models"></a>
-We have provided the implementations of AANet, DeepPruner and PSMNet in `external_src`. Each model can be accessed through their individual wrapper class (e.g. `src/aanet_model.py`, `src/deeppruner_model.py`, `src/psmnet_model.py`) or a unified wrapper `src/stereo_model.py`.
-
-We have provided a setup script for each model that will download their pretrained models from their respective Google drives:
-
-```
-python setup/setup_model_aanet.py
-python setup/setup_model_deeppruner.py
-python setup/setup_model_psmnet.py
-```
-
-## Optimizing adversarial perturbations <a name="optimizing-targeted-adversarial-perturbations"></a>
-You can run adversarial attacks against each model using `src/run_perturb_model.py`. The optimization process follows the following pipeline:
-
-<p align="center">
-    <img src="figures/overview.png" width="800">
-</p>
-
-For example, to attack PSMNet using FGSM:
-```
-python src/run_perturb_model.py \
---image0_path testing/kitti_scene_flow_image0.txt \
---image1_path testing/kitti_scene_flow_image1.txt \
---ground_truth_path testing/kitti_scene_flow_test_disparity.txt \
---n_height 256 \
---n_width 640 \
---output_norm 0.02 \
---perturb_method fgsm \
---perturb_mode both \
---stereo_method psmnet \
---stereo_model_restore_path pretrained_models/PSMNet/pretrained_model_KITTI2015.tar \
---output_path perturb_models/psmnet/fgsm/both_norm2e2 \
---device gpu
-```
-
-Additional examples of different attacks can be found in the `bash` directory.
-
-To run FGSM on each stereo method:
-```
-bash bash/run_perturb_fgsm_aanet.sh
-bash bash/run_perturb_fgsm_deeppruner.sh
-bash bash/run_perturb_fgsm_psmnet.sh
-```
-
-To run I-FGSM on each stereo method:
-```
-bash bash/run_perturb_ifgsm_aanet.sh
-bash bash/run_perturb_ifgsm_deeppruner.sh
-bash bash/run_perturb_ifgsm_psmnet.sh
-```
-
-To run MI-FGSM on each stereo method:
-```
-bash bash/run_perturb_mifgsm_aanet.sh
-bash bash/run_perturb_mifgsm_deeppruner.sh
-bash bash/run_perturb_mifgsm_psmnet.sh
-```
-
-To run I-FGSM with diverse inputs on each stereo method:
-```
-bash bash/run_perturb_di2fgsm_aanet.sh
-bash bash/run_perturb_di2ifgsm_deeppruner.sh
-bash bash/run_perturb_di2ifgsm_psmnet.sh
-```
-
-To run MI-FGSM with diverse inputs on each stereo method:
-```
-bash bash/run_perturb_mdi2fgsm_aanet.sh
-bash bash/run_perturb_mdi2ifgsm_deeppruner.sh
-bash bash/run_perturb_mdi2ifgsm_psmnet.sh
-```
-
-## Transferring adversarial perturbations <a name="transferring-adversarial-perturbations"></a>
-To transfer perturbations optimized for one network to another, you can run `src/run_transferability.py`.
-
-For example, to transfer perturbations crafted for AANet using FGSM to DeepPruner:
-```
-python src/run_transferability.py \
---image0_path testing/kitti_scene_flow_image0.txt \
---image1_path testing/kitti_scene_flow_image1.txt \
---noise0_dirpath perturb_models/aanet/fgsm/both_norm2e2/noise0_output \
---noise1_dirpath perturb_models/aanet/fgsm/both_norm2e2/noise1_output \
---ground_truth_path testing/kitti_scene_flow_test_disparity.txt \
---n_height 256 \
---n_width 640 \
---stereo_method deeppruner \
---stereo_model_restore_path pretrained_models/DeepPruner/DeepPruner-best-kitti.tar \
---output_path perturb_models/aanet/fgsm/both_norm2e2/deeppruner \
---device gpu
-```
-
-Additional examples of different attacks can be found in the `bash` directory.
-
-To run transfer perturbations optimized using FGSM:
-```
-bash bash/run_transfer_fgsm_aanet.sh
-bash bash/run_transfer_fgsm_deeppruner.sh
-bash bash/run_transfer_fgsm_psmnet.sh
-```
-
-To run transfer perturbations optimized using I-FGSM:
-```
-bash bash/run_transfer_ifgsm_aanet.sh
-bash bash/run_transfer_ifgsm_deeppruner.sh
-bash bash/run_transfer_ifgsm_psmnet.sh
-```
-
-To run transfer perturbations optimized using MI-FGSM:
-```
-bash bash/run_transfer_mifgsm_aanet.sh
-bash bash/run_transfer_mifgsm_deeppruner.sh
-bash bash/run_transfer_mifgsm_psmnet.sh
-```
-
-To run transfer perturbations optimized using I-FGSM with diverse inputs:
-```
-bash bash/run_transfer_di2fgsm_aanet.sh
-bash bash/run_transfer_di2fgsm_deeppruner.sh
-bash bash/run_transfer_di2fgsm_psmnet.sh
-```
-
-To run transfer perturbations optimized using MI-FGSM with diverse inputs:
-```
-bash bash/run_transfer_di2fgsm_aanet.sh
-bash bash/run_transfer_di2fgsm_deeppruner.sh
-bash bash/run_transfer_di2fgsm_psmnet.sh
-```
-
-## Ethical impact <a name="ethical-impact"></a>
-As deep learning models are widely deployed for various tasks, adversarial examples have been treated as a threat to the security of such applications. While demonstrating that adversaries exist for stereo seems to add to this belief (since stereo is widely used in autonomous agents), we want to assure the reader that these perturbations cannot (and should not) cause harm outside of the academic setting. Cameras are not the only sensors on an autonomous agent, they are generally equipped with range sensors as well. Hence, corrupting the depth or disparity map will not cause the system to fail since it can still obtain depth information from other sources. Also, as mentioned in the paper, crafting these perturbations is computationally expensive and cannot be done in real time. Thus, we see little opportunities for negative ethical implications, but of course where there is a will there is a way.
-
-More importantly, we see adversarial perturbations as a vehicle to develop better understanding of the behavior of black-box models. By identifying the input signals to which the output is most sensitive, we can ascertain properties of the map, as others have recently begun doing by using them to compute the curvature of the decision boundaries, and therefore the fragility of the networks and the reliability of their output.
-
-What we want to stress in this work is that the mere existence of these perturbations tells us that there is a problem with the robustness of stereo networks. Therefore, we treat them as an opportunity to investigate and ultimately to improve stereo models. Our findings in the paper shed light on the benefits of harnessing adversarial examples and potential direction towards more robust representations.
-
-## Related projects <a name="related-projects"></a>
-You may also find the following projects useful:
-
-- [Targeted Adversarial Perturbations for Monocular Depth Prediction][targeted_adversarial_perturbations_monocular_depth_prediction_github]: A method to fool monocular depth prediction methods into inferring a 3D scene of our choosing. The work is published in the Proceedings of Neural Information Processing Systems (NeurIPS) 2020.
-
-- [VOID][void_github]: from *Unsupervised Depth Completion from Visual Inertial Odometry*. A dataset, developed by the authors, containing indoor and outdoor scenes with non-trivial 6 degrees of freedom. The dataset is published along with this work in the Robotics and Automation Letters (RA-L) 2020 and the International Conference on Robotics and Automation (ICRA) 2020.
-- [XIVO][xivo_github]: The Visual-Inertial Odometry system developed at UCLA Vision Lab. This work is built on top of XIVO. The VOID dataset used by this work also leverages XIVO to obtain sparse points and camera poses.
-- [GeoSup][geosup_github]: *Geo-Supervised Visual Depth Prediction*. A single image depth prediction method developed by the authors, published in the Robotics and Automation Letters (RA-L) 2019 and the International Conference on Robotics and Automation (ICRA) 2019. This work was awarded **Best Paper in Robot Vision** at ICRA 2019.
-
-[targeted_adversarial_perturbations_monocular_depth_prediction_github]: https://github.com/alexklwong/targeted-adversarial-perturbations-monocular-depth
-[void_github]: https://github.com/alexklwong/void-dataset
-[xivo_github]: https://github.com/ucla-vision/xivo
-[geosup_github]: https://github.com/feixh/GeoSup
-
-## License and disclaimer <a name="license-disclaimer"></a>
-This software is property of the UC Regents, and is provided free of charge for research purposes only. It comes with no warranties, expressed or implied, according to these [terms and conditions](license). For commercial use, please contact [UCLA TDG](https://tdg.ucla.edu).
-
-## References
-[1] I. Goodfellow, J. Shlens, C. Szegedy. Explaining and Harnessing Adversarial Examples. ICLR 2015.
-
-[2] C. Xie, J. Wang, Z. Zhang, Y. Zhou, L. Xie, A. Yuille. Adversarial Examples for Semantic Segmentation and Object Detection. ICCV 2017.
-
-[3] A. Wong, S Cicek, S. Soatto. Targeted Adversarial Perturbations for Monocular Depth Prediction. NeurIPS 2020.
+The stereo code builds on Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021). The repository is distributed under the academic, non-commercial license in [`license`](license), inherited from that codebase.
