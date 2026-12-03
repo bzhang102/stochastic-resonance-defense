@@ -11,7 +11,7 @@ import torch
 import torch.nn.functional as F
 
 
-def fgsm(loss_fn, x, epsilon, clip_min=0.0, clip_max=1.0):
+def fgsm(loss_fn, x, epsilon, clip_min=0.0, clip_max=1.0, init_noise=0.0):
     '''
     Fast gradient sign method
 
@@ -22,12 +22,18 @@ def fgsm(loss_fn, x, epsilon, clip_min=0.0, clip_max=1.0):
             clean input
         epsilon : float
             L-infinity budget
+        init_noise : float
+            if > 0, the gradient is taken at x + U(-init_noise, init_noise) instead of x; needed
+            when the loss is minimal at x (e.g. error against the model's own clean prediction),
+            where the gradient is exactly zero
 
     Returns:
         tensor : adversarial input
     '''
 
-    x_adv = x.clone().detach().requires_grad_(True)
+    x = x.detach()
+    x_adv = x + (2 * torch.rand_like(x) - 1) * init_noise if init_noise > 0 else x.clone()
+    x_adv.requires_grad_(True)
     loss = loss_fn(x_adv, 0)
     grad, = torch.autograd.grad(loss, x_adv)
 
@@ -54,7 +60,7 @@ def attack_budget(epsilon, alpha, space, std, device):
     raise ValueError('Unknown attack space: {}'.format(space))
 
 
-def pgd(loss_fn, x, epsilon, alpha, n_step, random_start=False, clip_min=0.0, clip_max=1.0):
+def pgd(loss_fn, x, epsilon, alpha, n_step, random_start=False, clip_min=0.0, clip_max=1.0, init_noise=0.0):
     '''
     Projected gradient descent (I-FGSM when random_start is False)
 
@@ -71,6 +77,8 @@ def pgd(loss_fn, x, epsilon, alpha, n_step, random_start=False, clip_min=0.0, cl
             number of iterations
         random_start : bool
             initialize uniformly in the epsilon ball
+        init_noise : float
+            if > 0 (and not random_start), start from x + U(-init_noise, init_noise); see fgsm
 
     Returns:
         tensor : adversarial input
@@ -83,6 +91,8 @@ def pgd(loss_fn, x, epsilon, alpha, n_step, random_start=False, clip_min=0.0, cl
         # epsilon may be a scalar or a per-channel tensor (see attack_budget)
         x_adv = x_adv + (2 * torch.rand_like(x) - 1) * epsilon
         x_adv = torch.clamp(x_adv, clip_min, clip_max)
+    elif init_noise > 0:
+        x_adv = torch.clamp(x_adv + (2 * torch.rand_like(x) - 1) * init_noise, clip_min, clip_max)
 
     for step in range(1, n_step + 1):
         x_adv.requires_grad_(True)
@@ -171,7 +181,7 @@ def segpgd_loss(model, y, n_step, ignore_index=255):
 
 
 def run_attack(name, loss_fn, x, epsilon, alpha=None, n_step=10, random_start=False,
-               clip_min=0.0, clip_max=1.0):
+               clip_min=0.0, clip_max=1.0, init_noise=0.0):
     '''
     Dispatches fgsm / pgd / none
     '''
@@ -179,9 +189,9 @@ def run_attack(name, loss_fn, x, epsilon, alpha=None, n_step=10, random_start=Fa
     if name in ['none', 'clean']:
         return x.detach()
     if name == 'fgsm':
-        return fgsm(loss_fn, x, epsilon, clip_min, clip_max)
+        return fgsm(loss_fn, x, epsilon, clip_min, clip_max, init_noise=init_noise)
     if name in ['pgd', 'ifgsm']:
         alpha = epsilon / 4.0 if alpha is None else alpha
-        return pgd(loss_fn, x, epsilon, alpha, n_step, random_start, clip_min, clip_max)
+        return pgd(loss_fn, x, epsilon, alpha, n_step, random_start, clip_min, clip_max, init_noise=init_noise)
 
     raise ValueError('Unsupported attack: {}'.format(name))

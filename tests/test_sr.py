@@ -514,3 +514,19 @@ def test_normalized_space_attack_equals_attack_on_normalized_input():
                         clip_min=-float('inf'), clip_max=float('inf'))
     assert torch.allclose(normalize(x_adv), z_adv, atol=1e-5)
     assert (normalize(x_adv) - normalize(x)).abs().max() <= 0.1 + 1e-5
+
+
+def test_attacks_move_when_loss_is_minimal_at_the_clean_input():
+    '''Error against the model's own clean prediction has zero gradient at x: init_noise fixes it'''
+    from sr import attacks
+
+    torch.manual_seed(0)
+    net = nn.Conv2d(3, 2, 3, padding=1)
+    x = torch.rand(1, 3, 16, 16)
+    reference = net(x).detach()
+    loss_fn = lambda z, step: torch.norm(net(z) - reference, dim=1).mean()
+    for name in ['fgsm', 'pgd']:
+        stuck = attacks.run_attack(name, loss_fn, x, 8 / 255, alpha=2 / 255, n_step=3)
+        moved = attacks.run_attack(name, loss_fn, x, 8 / 255, alpha=2 / 255, n_step=3, init_noise=1e-3 * 8 / 255)
+        assert torch.equal(stuck, x)
+        assert loss_fn(moved, 0) > 0 and (moved - x).abs().max() <= 8 / 255 + 1e-6

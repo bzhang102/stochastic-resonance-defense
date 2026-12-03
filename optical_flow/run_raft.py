@@ -138,8 +138,11 @@ if __name__ == '__main__':
 
         def craft(attack, predictor):
             loss_fn = lambda x, step: torch.norm(predictor(x, image2) - reference, dim=1).mean()
+            # The EPE against the clean prediction is minimal (zero) at the clean frame, where its
+            # gradient vanishes: take the first gradient at a point 0.1% of epsilon away
             return attacks.run_attack(attack, loss_fn, image1, args.epsilon,
-                                      alpha=2.5 * args.epsilon / args.n_step, n_step=args.n_step)
+                                      alpha=2.5 * args.epsilon / args.n_step, n_step=args.n_step,
+                                      init_noise=1e-3 * args.epsilon)
 
         # Crafted against the undefended model (used by every method unless adaptive)
         set_sr(0)
