@@ -36,6 +36,24 @@ def fgsm(loss_fn, x, epsilon, clip_min=0.0, clip_max=1.0):
     return torch.clamp(x_adv, clip_min, clip_max).detach()
 
 
+def attack_budget(epsilon, alpha, space, std, device):
+    '''
+    PGD budget for an attack in pixel space ([0, 1] images, clipped to the valid range) or
+    in the model's normalized input space ((x - mean) / std, unclipped). A normalized-space
+    budget epsilon equals epsilon * std per channel in pixel space.
+
+    Returns:
+        (epsilon, alpha, clip_min, clip_max) to pass to pgd
+    '''
+
+    if space == 'pixel':
+        return epsilon, alpha, 0.0, 1.0
+    if space == 'normalized':
+        std = torch.as_tensor(std, dtype=torch.float32, device=device).view(1, -1, 1, 1)
+        return epsilon * std, alpha * std, -float('inf'), float('inf')
+    raise ValueError('Unknown attack space: {}'.format(space))
+
+
 def pgd(loss_fn, x, epsilon, alpha, n_step, random_start=False, clip_min=0.0, clip_max=1.0):
     '''
     Projected gradient descent (I-FGSM when random_start is False)
@@ -62,7 +80,8 @@ def pgd(loss_fn, x, epsilon, alpha, n_step, random_start=False, clip_min=0.0, cl
     x_adv = x.clone()
 
     if random_start:
-        x_adv = x_adv + torch.empty_like(x).uniform_(-epsilon, epsilon)
+        # epsilon may be a scalar or a per-channel tensor (see attack_budget)
+        x_adv = x_adv + (2 * torch.rand_like(x) - 1) * epsilon
         x_adv = torch.clamp(x_adv, clip_min, clip_max)
 
     for step in range(1, n_step + 1):

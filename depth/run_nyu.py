@@ -20,7 +20,7 @@ import numpy as np
 import torch
 from PIL import Image
 from sr import attacks, add_sr_arguments, sr_from_args
-from sr.utils import set_seed, get_device, Logger, error_reduced
+from sr.utils import set_seed, get_device, Logger, error_reduced, IMAGENET_STD
 from depth.dinov2_depth import DinoV2Depth
 
 
@@ -34,6 +34,9 @@ parser.add_argument('--eigen_crop', action='store_true', help='Evaluate inside t
 parser.add_argument('--depth_png_scale', type=float, default=1000.0)
 parser.add_argument('--epsilon', type=float, default=8.0 / 255.0)
 parser.add_argument('--alpha', type=float, default=2.0 / 255.0)
+parser.add_argument('--attack_space', type=str, default='pixel', choices=['pixel', 'normalized'],
+    help='Budget in [0, 1] pixels (clipped) or in ImageNet-normalized input units (unclipped)')
+parser.add_argument('--random_start', action='store_true')
 parser.add_argument('--n_step', type=int, default=10)
 parser.add_argument('--adaptive', action='store_true')
 parser.add_argument('--n_sample_max', type=int, default=-1)
@@ -95,6 +98,9 @@ if __name__ == '__main__':
     rows = ['clean'] + ['attacked_d{}'.format(level) for level in levels]
     sums = {row: {m: 0.0 for m in METRICS} for row in rows}
 
+    epsilon, alpha, clip_min, clip_max = attacks.attack_budget(
+        args.epsilon, args.alpha, args.attack_space, IMAGENET_STD, device)
+
     for index, (rgb_path, depth_path) in enumerate(pairs):
         image, gt = load_pair(rgb_path, depth_path)
         x = image.unsqueeze(0).to(device)
@@ -107,7 +113,9 @@ if __name__ == '__main__':
                 return (model(z) - gt)[mask].abs().mean()
             return loss_fn
 
-        base_adv = attacks.pgd(l1_loss(0), x, args.epsilon, args.alpha, args.n_step)
+        pgd = lambda loss_fn: attacks.pgd(loss_fn, x, epsilon, alpha, args.n_step, random_start=args.random_start,
+                                          clip_min=clip_min, clip_max=clip_max)
+        base_adv = pgd(l1_loss(0))
 
         with torch.no_grad():
             set_level(0)
@@ -115,8 +123,7 @@ if __name__ == '__main__':
                 sums['clean'][m] += v
 
         for level in levels:
-            x_adv = attacks.pgd(l1_loss(level), x, args.epsilon, args.alpha, args.n_step) \
-                if args.adaptive and level > 0 else base_adv
+            x_adv = pgd(l1_loss(level)) if args.adaptive and level > 0 else base_adv
             with torch.no_grad():
                 set_level(level)
                 for m, v in metrics(model(x_adv), gt, mask).items():

@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 import torch
 from sr import attacks, add_sr_arguments
-from sr.utils import set_seed, get_device, Logger, error_reduced
+from sr.utils import set_seed, get_device, Logger, error_reduced, CLIP_STD
 from vlm.clip_sr import CLIPImageEncoder, clip_preprocess, encode_texts
 
 
@@ -32,6 +32,9 @@ parser.add_argument('--n_eval', type=int, default=500)
 parser.add_argument('--n_caption', type=int, default=5)
 parser.add_argument('--epsilon', type=float, default=0.1)
 parser.add_argument('--alpha', type=float, default=0.02)
+parser.add_argument('--attack_space', type=str, default='pixel', choices=['pixel', 'normalized'],
+    help='Budget in [0, 1] pixels (clipped) or in CLIP-normalized input units (unclipped)')
+parser.add_argument('--random_start', action='store_true')
 parser.add_argument('--n_step', type=int, default=10)
 parser.add_argument('--adaptive', action='store_true')
 parser.add_argument('--batch_size', type=int, default=8)
@@ -69,6 +72,9 @@ if __name__ == '__main__':
 
     dataset = load_dataset(args.dataset, split=args.split).select(range(args.n_eval))
 
+    epsilon, alpha, clip_min, clip_max = attacks.attack_budget(
+        args.epsilon, args.alpha, args.attack_space, CLIP_STD, device)
+
     levels = [level for level in args.sr_levels if level > 0]
     rows = ['clean', 'no_defense'] + ['sr_d{}'.format(level) for level in levels]
     sums = {row: 0.0 for row in rows}
@@ -85,7 +91,8 @@ if __name__ == '__main__':
 
         def craft(level):
             loss_fn = lambda x, step: -cosine(x, targets, level).sum()
-            return attacks.pgd(loss_fn, images, args.epsilon, args.alpha, args.n_step)
+            return attacks.pgd(loss_fn, images, epsilon, alpha, args.n_step, random_start=args.random_start,
+                               clip_min=clip_min, clip_max=clip_max)
 
         base_adv = craft(0)
         with torch.no_grad():

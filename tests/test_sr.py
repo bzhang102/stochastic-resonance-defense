@@ -496,3 +496,21 @@ def test_feature_resolution_alignment_matches_pixel_lattice(stride, fill):
         assert torch.allclose(fast_map, slow_map, atol=1e-5)
         assert torch.allclose(fast_vec, slow_vec, atol=1e-6)
         assert torch.allclose(grad_fast, grad_slow, atol=1e-5)
+
+
+def test_normalized_space_attack_equals_attack_on_normalized_input():
+    from sr import attacks
+    from sr.utils import Normalize, IMAGENET_MEAN, IMAGENET_STD
+
+    torch.manual_seed(0)
+    normalize = Normalize(IMAGENET_MEAN, IMAGENET_STD)
+    net = nn.Sequential(nn.Conv2d(3, 4, 3), nn.Tanh(), nn.Flatten(), nn.LazyLinear(1))
+    x = torch.rand(2, 3, 8, 8)
+    net(normalize(x))
+
+    epsilon, alpha, lo, hi = attacks.attack_budget(0.1, 0.02, 'normalized', IMAGENET_STD, x.device)
+    x_adv = attacks.pgd(lambda z, step: net(normalize(z)).sum(), x, epsilon, alpha, 5, clip_min=lo, clip_max=hi)
+    z_adv = attacks.pgd(lambda z, step: net(z).sum(), normalize(x), 0.1, 0.02, 5,
+                        clip_min=-float('inf'), clip_max=float('inf'))
+    assert torch.allclose(normalize(x_adv), z_adv, atol=1e-5)
+    assert (normalize(x_adv) - normalize(x)).abs().max() <= 0.1 + 1e-5
