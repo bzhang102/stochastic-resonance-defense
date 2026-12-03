@@ -1,20 +1,20 @@
-# Stochastic Resonance: Test-Time Defense Against Adversarial Attacks
+# Stochastic Resonance as a Test-Time Adversarial Defense
 
-PyTorch implementation of *Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles* (NeurIPS 2026). It covers every experiment in the paper: image classification, stereo matching, optical flow, semantic segmentation, monocular depth and vision-language alignment.
+Code for *Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles* (NeurIPS 2026). The paper evaluates stochastic resonance (SR) as a training-free defense against adversarial attacks. This repository reproduces every experiment in it: attacks with and without the SR defense, compared against existing defenses, on image classification, stereo matching, optical flow, semantic segmentation, monocular depth and vision-language alignment. It covers both standard attacks and adaptive attackers that know about the defense.
 
 \[[arxiv](https://arxiv.org/abs/2510.03224)\] \[[project page](https://donglao.github.io/sr/)\]
 
 Authors: Dong Lao, Yuxiang Zhang, Haniyeh Ehsani Oskouie, Yangchao Wu, Alex Wong, Stefano Soatto
 
-## Method
+## The defense
 
-Stochastic resonance (SR) "combats noise with noise". The input is perturbed by small integer-pixel translations $g_i$, each translated image is encoded, every feature map is mapped back to the reference frame, and the aligned maps are averaged:
+SR "combats noise with noise": deliberate, harmless perturbations are used to cancel out the effect of adversarial ones. The input is perturbed by small integer-pixel translations $g_i$, each translated image is encoded, every feature map is mapped back to the reference frame, and the aligned maps are averaged:
 
 $$\hat\phi(x) = \frac{1}{N}\sum_{i=1}^{N} A_{g_i}\big(\phi(g_i(x))\big),\qquad \{g_i\} = \{(u,v)\in\mathbb{Z}^2 : |u|,|v|\le d\},\quad N=(2d+1)^2$$
 
-$A_g$ upsamples the feature map to the input pixel lattice (nearest neighbor) and applies the inverse integer translation there. After averaging, the result is average-pooled back to the feature resolution. The rest of the network runs once on the aggregated features. SR needs no training and works with any architecture or attack.
+$A_g$ upsamples the feature map to the input pixel lattice (nearest neighbor) and applies the inverse integer translation there. After averaging, the result is average-pooled back to the feature resolution. The rest of the network runs once on the aggregated features. The defense needs no training, works with any architecture, and assumes nothing about the attack.
 
-The core is a single module, `sr.StochasticResonance(encoder, transforms)`. It wraps any encoder that returns a feature map, a feature pyramid (list or tuple), or token maps with CLS tokens (non-spatial outputs are averaged across transforms):
+The defense is a single module, `sr.StochasticResonance(encoder, transforms)`. It wraps any encoder that returns a feature map, a feature pyramid (list or tuple), or token maps with CLS tokens (non-spatial outputs are averaged across transforms):
 
 ```python
 from sr import StochasticResonance, make_transforms

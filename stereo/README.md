@@ -1,8 +1,8 @@
 # Stereo matching (Table 3)
 
-> Part of the [stochastic resonance repository](../README.md). **Run every command in this file from the `stereo/` directory.** The SR implementation is shared with the other tasks (`../sr/core.py`); `src/stochastic_resonance.py` adapts it to the stereo networks.
+> Part of the [stochastic resonance defense repository](../README.md), which evaluates SR as a test-time defense across all the paper's tasks. **Run every command in this file from the `stereo/` directory.** The SR implementation is shared with the other tasks (`../sr/core.py`); `src/stochastic_resonance.py` adapts it to the stereo networks.
 
-PyTorch implementation of the stereo matching experiments in
+Code for the stereo matching experiments in
 *Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles* (NeurIPS 2026)
 
 \[[arxiv](https://arxiv.org/abs/2510.03224)\] \[[project page](https://donglao.github.io/sr/)\]
