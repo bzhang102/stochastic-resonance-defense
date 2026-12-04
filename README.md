@@ -68,7 +68,24 @@ Run scripts from the repository root. Data and checkpoint locations come from en
 | Table 6, zero-shot | `scripts/table6_vlm.sh` | CLIP ViT-L/14-336 on COCO-Caption; adversarial training; CLIP ViT-B/32 zero-shot ImageNet |
 | Appendices L, M | `scripts/appendix_l_m.sh` | Feature-space defense + SR; boundary handling |
 
+Table 1 and Figure 2 use `--defense sr_reference`, the exact SR code with which the paper's CIFAR-10 results were produced. `--defense sr` (the default elsewhere) implements the operator exactly as written above. Table 6 measures the PGD budget on the normalized CLIP input (`--attack_space normalized`), and Table 5 on 0–255 images with evaluation inside the Eigen crop (`--attack_space raw255 --eigen_crop`).
+
+### Verified results
+
+Table 1, MART ResNet-18 on the full CIFAR-10 test set (non-adaptive, ε = 8/255, d = 3), rerun from this repository on a Colab L4 with [`notebooks/table1_mart_reference.ipynb`](notebooks/table1_mart_reference.ipynb):
+
+| | Natural | FGSM | PGD-20 | PGD-100 | C&W | Ensemble |
+|---|---|---|---|---|---|---|
+| No defense (this repository) | 83.07 | 60.23 | 54.10 | 52.89 | 49.61 | 48.97 |
+| No defense (paper) | 83.07 | 60.21 | 54.14 | 52.90 | 49.62 | 48.95 |
+| + SR (this repository) | 82.70 | 62.62 | 59.00 | 58.10 | 55.48 | 54.59 |
+| + SR (paper) | 82.70 | 62.62 | 59.03 | 58.13 | 55.51 | 54.61 |
+
+Differences of at most 0.04 points (4 of 10,000 images) come from nondeterministic GPU kernels in the iterative attacks.
+
 ### Google Colab
+
+[`notebooks/table1_mart_reference.ipynb`](notebooks/table1_mart_reference.ipynb) reproduces the MART row of Table 1 in about 30 minutes on an L4 ([open in Colab](https://colab.research.google.com/github/bzhang102/stochastic-resonance-defense/blob/main/notebooks/table1_mart_reference.ipynb)).
 
 [`notebooks/colab_validation.ipynb`](notebooks/colab_validation.ipynb) runs the experiments that need no dataset registration (Tables 1, 5, 6, 9, 10, 15 and Figures 4-5) on a single Colab GPU (A100, L4 or T4), stores results in Google Drive, resumes after disconnects, and prints each result next to the paper's numbers.
 
@@ -121,4 +138,4 @@ Every runner accepts the same SR options (see `sr.add_sr_arguments`):
 }
 ```
 
-The stereo code builds on Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021). The repository is distributed under the academic, non-commercial license in [`license`](license), inherited from that codebase.
+The stereo code builds on Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021). The repository is distributed under the academic, non-commercial license in [`LICENSE`](LICENSE), inherited from that codebase; Stereopagnosia's original license is kept in [`stereo/LICENSE_stereopagnosia`](stereo/LICENSE_stereopagnosia), and files modified from it carry a notice. Third-party stereo networks in `stereo/external_src` keep their own licenses (PSMNet: MIT; AANet, DeepPruner: Apache 2.0).

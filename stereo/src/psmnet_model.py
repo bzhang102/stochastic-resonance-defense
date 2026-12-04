@@ -1,3 +1,5 @@
+# Modified in 2026 from Stereopagnosia (github.com/alexklwong/stereopagnosia) for
+# "Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles (NeurIPS 2026)": DataParallel only on CUDA; CPU loading strips the module. prefix.
 '''
 Authors: Alex Wong <alexw@cs.ucla.edu>, Mukund Mundhra <mukundmundhra@cs.ucla.edu>
 

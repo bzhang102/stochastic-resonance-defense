@@ -1,3 +1,5 @@
+# Modified in 2026 from Stereopagnosia (github.com/alexklwong/stereopagnosia) for
+# "Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles (NeurIPS 2026)": added set_defense (stochastic resonance, randomized and latent smoothing), applied in forward and compute_loss.
 '''
 Authors: Alex Wong <alexw@cs.ucla.edu>, Mukund Mundhra <mukundmundhra@cs.ucla.edu>
 

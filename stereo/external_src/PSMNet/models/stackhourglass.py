@@ -1,3 +1,5 @@
+# Modified in 2026 from Stereopagnosia (github.com/alexklwong/stereopagnosia) for
+# "Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles (NeurIPS 2026)": cost volume allocated on the input device (hardcoded .cuda() removed).
 from __future__ import print_function
 import torch
 import torch.nn as nn

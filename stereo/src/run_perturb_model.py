@@ -1,3 +1,5 @@
+# Modified in 2026 from Stereopagnosia (github.com/alexklwong/stereopagnosia) for
+# "Test-Time Defense Against Adversarial Attacks via Stochastic Resonance of Latent Ensembles (NeurIPS 2026)": added --defense_method / --sr_* options for the adaptive adversary.
 '''
 Authors: Alex Wong <alexw@cs.ucla.edu>, Mukund Mundhra <mukundmundhra@cs.ucla.edu>
 
