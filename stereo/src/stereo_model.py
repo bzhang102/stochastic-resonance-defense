@@ -43,12 +43,8 @@ class StereoModel(object):
         if method == 'psmnet':
             from psmnet_model import PSMNetModel
             self.model = PSMNetModel(device=device)
-        elif method == 'deeppruner':
-            from deeppruner_model import DeepPrunerModel
-            self.model = DeepPrunerModel(device=device)
-        elif method == 'aanet':
-            from aanet_model import AANetModel
-            self.model = AANetModel(device=device)
+        else:
+            raise ValueError('Unsupported stereo method: {}'.format(method))
 
         self.defense_method = 'none'
         self.n_sample_smoothing = settings.N_SAMPLE_SMOOTHING

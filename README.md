@@ -29,7 +29,7 @@ logits = head(sr_encoder(images))                                     # images i
 |---|---|
 | `sr/` | Task-agnostic core. `core.py`: translations, rotations, boundary fill modes, `StochasticResonance`, `OutputEnsemble` (output-space baseline), `LatentNoise`, and a helper that installs a wrapper on a network attribute without changing its state dict. `attacks.py`: FGSM / PGD, plus C&W, CosPGD and SegPGD losses. `utils.py` |
 | `classification/` | CIFAR-10 (AT / TRADES / MART, adaptive and non-adaptive), ImageNet (ViT-S, ResNet-50 layer and rotation ablations), MLP-Mixer, CIFAR-10-C, training scripts, and `analysis/` (Tables 7, 8, 9, 10, 14) |
-| `stereo/` | PSMNet on KITTI, built on [Stereopagnosia](https://github.com/alexklwong/stereopagnosia). See [`stereo/README.md`](stereo/README.md) |
+| `stereo/` | PSMNet on KITTI 2015, built on [Stereopagnosia](https://github.com/alexklwong/stereopagnosia). See [`stereo/README.md`](stereo/README.md) |
 | `optical_flow/` | RAFT on DAVIS (PGD / FGSM, output-space ensemble baseline, adverse weather) |
 | `segmentation/` | SegFormer on Cityscapes (CosPGD / SegPGD, mIoU and boundary mIoU) |
 | `depth/` | DINOv2 ViT-B/14 and ViT-L/14 with the released NYU linear head |
@@ -72,7 +72,13 @@ Table 1 and Figure 2 use `--defense sr_reference`, the exact SR code with which 
 
 ### Verified results
 
-Table 1, MART ResNet-18 on the full CIFAR-10 test set (non-adaptive, ε = 8/255, d = 3), rerun from this repository on a Colab L4 with [`notebooks/table1_mart_reference.ipynb`](notebooks/table1_mart_reference.ipynb):
+Table 1, MART ResNet-18 on the full CIFAR-10 test set (non-adaptive, ε = 8/255, d = 3), rerun from this repository on a single NVIDIA L4 (about 30 minutes) with:
+
+```
+python classification/run_cifar10.py --arch resnet18 --checkpoint checkpoints/cifar10/mart_resnet18.pth \
+    --defense sr_reference --sr_levels 3 --attacks fgsm pgd20 pgd100 cw --output_path outputs/table1/mart_resnet18
+```
+
 
 | | Natural | FGSM | PGD-20 | PGD-100 | C&W | Ensemble |
 |---|---|---|---|---|---|---|
@@ -82,12 +88,6 @@ Table 1, MART ResNet-18 on the full CIFAR-10 test set (non-adaptive, ε = 8/255,
 | + SR (paper) | 82.70 | 62.62 | 59.03 | 58.13 | 55.51 | 54.61 |
 
 Differences of at most 0.04 points (4 of 10,000 images) come from nondeterministic GPU kernels in the iterative attacks.
-
-### Google Colab
-
-[`notebooks/table1_mart_reference.ipynb`](notebooks/table1_mart_reference.ipynb) reproduces the MART row of Table 1 in about 30 minutes on an L4 ([open in Colab](https://colab.research.google.com/github/bzhang102/stochastic-resonance-defense/blob/main/notebooks/table1_mart_reference.ipynb)).
-
-[`notebooks/colab_validation.ipynb`](notebooks/colab_validation.ipynb) runs the experiments that need no dataset registration (Tables 1, 5, 6, 9, 10, 15 and Figures 4-5) on a single Colab GPU (A100, L4 or T4), stores results in Google Drive, resumes after disconnects, and prints each result next to the paper's numbers.
 
 ### Common options
 
@@ -138,4 +138,6 @@ Every runner accepts the same SR options (see `sr.add_sr_arguments`):
 }
 ```
 
-The stereo code builds on Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021). The repository is distributed under the MIT License in [`LICENSE`](LICENSE), except for the `stereo/` directory, which stays under Stereopagnosia's academic, non-commercial license, kept in [`stereo/LICENSE_stereopagnosia`](stereo/LICENSE_stereopagnosia); files modified from it carry a notice. Third-party stereo networks in `stereo/external_src` keep their own licenses (PSMNet: MIT; AANet, DeepPruner: Apache 2.0).
+## License
+
+This repository is released under the [MIT License](LICENSE), with one exception: `stereo/` is derived from Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021) and remains under its academic, non-commercial license ([`stereo/LICENSE_stereopagnosia`](stereo/LICENSE_stereopagnosia)). The vendored PSMNet in `stereo/external_src/PSMNet` keeps its own MIT license.

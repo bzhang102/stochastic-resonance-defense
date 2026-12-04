@@ -42,15 +42,11 @@ PERTURB_METHOD_AVAILABLE            = ['fgsm',
 PERTURB_MODE_AVAILABLE              = ['both', 'left', 'right']
 
 # Stereo method settings
-STEREO_METHOD_AVAILABLE             = ['psmnet', 'deeppruner', 'aanet']
+STEREO_METHOD_AVAILABLE             = ['psmnet']
 STEREO_METHOD                       = 'psmnet'
 STEREO_MODEL_RESTORE_PATH           = os.path.join('pretrained_models', 'PSMNet', 'pretrained_model_KITTI2015.tar')
 
-STEREO_METHOD_AVAILABLE             = ['aanet', 'deeppruner', 'psmnet']
-
 MAX_DISPARITY_PSMNET                = 192
-MAX_DISPARITY_AANET                 = 192
-DEEPPRUNER_COST_AGGREGATOR_SCALE    = 4
 
 # Defense settings (stochastic resonance and smoothing baselines)
 DEFENSE_METHOD                      = 'none'

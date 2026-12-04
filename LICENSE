@@ -28,6 +28,5 @@ The MIT License above does not apply to the stereo/ directory. That directory
 is derived from Stereopagnosia (github.com/alexklwong/stereopagnosia) and is
 distributed under Stereopagnosia's academic, non-commercial license, kept
 verbatim in stereo/LICENSE_stereopagnosia; modified files carry a notice of the
-change. Third-party code under stereo/external_src keeps its own license
-(PSMNet: MIT; AANet and DeepPruner: Apache 2.0, see their LICENSE and NOTICE
-files).
+change. The vendored PSMNet code under stereo/external_src/PSMNet keeps its own MIT
+license (stereo/external_src/PSMNet/LICENSE).
