@@ -138,4 +138,4 @@ Every runner accepts the same SR options (see `sr.add_sr_arguments`):
 }
 ```
 
-The stereo code builds on Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021). The repository is distributed under the academic, non-commercial license in [`LICENSE`](LICENSE), inherited from that codebase; Stereopagnosia's original license is kept in [`stereo/LICENSE_stereopagnosia`](stereo/LICENSE_stereopagnosia), and files modified from it carry a notice. Third-party stereo networks in `stereo/external_src` keep their own licenses (PSMNet: MIT; AANet, DeepPruner: Apache 2.0).
+The stereo code builds on Stereopagnosia (Wong, Mundhra and Soatto, AAAI 2021). The repository is distributed under the MIT License in [`LICENSE`](LICENSE), except for the `stereo/` directory, which stays under Stereopagnosia's academic, non-commercial license, kept in [`stereo/LICENSE_stereopagnosia`](stereo/LICENSE_stereopagnosia); files modified from it carry a notice. Third-party stereo networks in `stereo/external_src` keep their own licenses (PSMNet: MIT; AANet, DeepPruner: Apache 2.0).
